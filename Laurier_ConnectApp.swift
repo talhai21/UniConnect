@@ -7,15 +7,17 @@
 
 import SwiftUI
 
+
 struct Laurier_ConnectApp: App {
     @StateObject private var userSettings = UserSettings()
-    @StateObject private var feedViewModel = FeedViewModel()
+    @StateObject private var studySpaceStore = StudySpaceStore()
+    
     
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(userSettings)
-                .environmentObject(feedViewModel)
+                .environmentObject(studySpaceStore)
         }
     }
 }

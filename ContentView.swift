@@ -4,8 +4,20 @@
 //
 //  Created by Chukwuka Okwusiuno on 2024-10-17.
 //
-
 import SwiftUI
+import MapKit
+import CoreLocation
+
+extension CLLocationCoordinate2D: Hashable {
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(latitude)
+        hasher.combine(longitude)
+    }
+
+    public static func == (lhs: CLLocationCoordinate2D, rhs: CLLocationCoordinate2D) -> Bool {
+        lhs.latitude == rhs.latitude && lhs.longitude == rhs.longitude
+    }
+}
 
 // MARK: - Models
 struct User: Identifiable, Codable, Hashable {
@@ -16,7 +28,6 @@ struct User: Identifiable, Codable, Hashable {
     var profileImage: Data?
     var connections: Set<String>
     
-    // Add initializer with default empty connections
     init(id: String, fullName: String, email: String, major: String, profileImage: Data? = nil, connections: Set<String> = []) {
         self.id = id
         self.fullName = fullName
@@ -35,69 +46,134 @@ struct User: Identifiable, Codable, Hashable {
     }
 }
 
-struct Post: Identifiable {
-    let id = UUID()
-    let author: User
-    let content: String
-    let timestamp: Date
-    var comments: [Comment]
-}
-
-struct Comment: Identifiable {
-    let id = UUID()
-    let author: User
-    let content: String
-    let timestamp: Date
-}
-
-struct Message: Identifiable, Codable, Equatable {
-    let id = UUID()
-    let senderId: String
-    let content: String
-    let timestamp: Date
-    let isGroupMessage: Bool
-    let groupId: String?
+enum CrowdStatus: String, CaseIterable {
+    case unknown = "Unknown"
+    case empty = "Empty"
+    case notCrowded = "Not Crowded"
+    case veryBusy = "Very Busy"
     
-    // Implement Equatable
-    static func == (lhs: Message, rhs: Message) -> Bool {
-        lhs.id == rhs.id
+    var color: Color {
+        switch self {
+        case .unknown: return .gray
+        case .empty: return .green
+        case .notCrowded: return .yellow
+        case .veryBusy: return .red
+        }
     }
 }
 
-struct Chat: Identifiable, Equatable {
-    let id = UUID()
-    let participants: [User]
-    var messages: [Message]
-    let isGroup: Bool
-    let groupName: String?
-    
-    // Implement Equatable
-    static func == (lhs: Chat, rhs: Chat) -> Bool {
+struct StudySpace: Identifiable, Hashable {
+    let id: String
+    var building: String
+    var name: String
+    var location: String
+    var hours: String
+    var restrictions: String
+    var crowdStatus: String
+
+    init(id: String = UUID().uuidString, building: String, name: String, location: String, hours: String, restrictions: String, crowdStatus: String) {
+        self.id = id
+        self.building = building
+        self.name = name
+        self.location = location
+        self.hours = hours
+        self.restrictions = restrictions
+        self.crowdStatus = crowdStatus
+    }
+
+    static func == (lhs: StudySpace, rhs: StudySpace) -> Bool {
         lhs.id == rhs.id
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
     }
 }
 
-struct Event: Identifiable, Codable {
+struct CampusBuilding: Identifiable, Hashable {
     let id = UUID()
-    let title: String
+    let name: String
+    let code: String
     let description: String
-    let location: String
-    let startTime: Date
-    let endTime: Date
-    let creatorId: String
-    var attendees: [User]
-}
+    let coordinates: CLLocationCoordinate2D
+    let services: [String]
+    let imageNames: [String]
 
-// MARK: - Event Store
-class EventStore: ObservableObject {
-    @Published var events: [Event] = []
-    
-    func addEvent(_ event: Event) {
-        events.append(event)
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+
+    static func == (lhs: CampusBuilding, rhs: CampusBuilding) -> Bool {
+        lhs.id == rhs.id
     }
 }
 
-// MARK: - View Models
+enum VenueType: String, CaseIterable {
+    case restaurant = "Restaurant"
+    case bar = "Bar"
+    case club = "Club"
+    
+    var icon: String {
+        switch self {
+        case .restaurant: return "fork.knife"
+        case .bar: return "wineglass.fill"
+        case .club: return "music.note"
+        }
+    }
+    
+    var color: Color {
+        switch self {
+        case .restaurant: return .orange
+        case .bar: return .purple
+        case .club: return .pink
+        }
+    }
+}
+
+struct EntertainmentVenue: Identifiable, Hashable {
+    let id: String
+    let name: String
+    let type: VenueType
+    let address: String
+    let hours: String
+    let description: String
+    let coordinates: CLLocationCoordinate2D
+    let phoneNumber: String?
+    let website: String?
+    
+    init(id: String = UUID().uuidString, name: String, type: VenueType, address: String, hours: String, description: String, coordinates: CLLocationCoordinate2D, phoneNumber: String? = nil, website: String? = nil) {
+        self.id = id
+        self.name = name
+        self.type = type
+        self.address = address
+        self.hours = hours
+        self.description = description
+        self.coordinates = coordinates
+        self.phoneNumber = phoneNumber
+        self.website = website
+    }
+    
+    static func == (lhs: EntertainmentVenue, rhs: EntertainmentVenue) -> Bool {
+        lhs.id == rhs.id
+    }
+    
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(id)
+    }
+}
+
+struct RouteInfo {
+    let route: MKRoute
+    let destination: CampusBuilding
+}
+
+struct RouteStep: Identifiable {
+    let id = UUID()
+    let instruction: String
+    let distance: String
+}
+
+// MARK: - Stores
 class UserSettings: ObservableObject {
     @Published var currentUser: User?
     @AppStorage("isLoggedIn") var isLoggedIn = false
@@ -118,46 +194,189 @@ class UserSettings: ObservableObject {
             currentUser = user
         }
     }
-}
-
-class FeedViewModel: ObservableObject {
-    @Published var posts: [Post] = []
     
-    func addPost(content: String, author: User) {
-        let post = Post(author: author, content: content, timestamp: Date(), comments: [])
-        posts.insert(post, at: 0)
-    }
-    
-    func addComment(to post: Post, content: String, author: User) {
-        if let index = posts.firstIndex(where: { $0.id == post.id }) {
-            let comment = Comment(author: author, content: content, timestamp: Date())
-            posts[index].comments.append(comment)
-        }
+    func deleteAccount() {
+        self.currentUser = nil
+        self.isLoggedIn = false
     }
 }
 
-// Add MessageStore to manage all chats and messages
-class MessageStore: ObservableObject {
-    @Published var chats: [Chat] = []
+class StudySpaceStore: ObservableObject {
+    @Published var studySpaces: [StudySpace] = []
     
-    func createOrUpdateChat(with user: User, currentUser: User, message: Message? = nil) {
-        if let existingChatIndex = chats.firstIndex(where: { chat in
-            chat.participants.contains(where: { $0.id == user.id })
-        }) {
-            // Update existing chat
-            if let message = message {
-                chats[existingChatIndex].messages.append(message)
+    init() {
+        let spaces = [
+            // Bricker Academic Building
+            StudySpace(building: "Bricker Academic Building", name: "Second and Third Floor", location: "Second and Third Floor", hours: "7:00 AM - 11:00 PM", restrictions: "None", crowdStatus: "Unknown"),
+            
+            // Fred Nichols Campus Centre
+            StudySpace(building: "Fred Nichols Campus Centre", name: "24-Hour Lounge", location: "Second Floor", hours: "Always Open", restrictions: "None", crowdStatus: "Unknown"),
+            StudySpace(building: "Fred Nichols Campus Centre", name: "Concourse", location: "First Floor", hours: "Always Open", restrictions: "None; OneCard required to access from 11 p.m. – 7 a.m.", crowdStatus: "Unknown"),
+            StudySpace(building: "Fred Nichols Campus Centre", name: "Solarium", location: "First Floor", hours: "Always Open", restrictions: "None; OneCard required to access from 11 p.m. – 7 a.m.", crowdStatus: "Unknown"),
+            
+            // Lazaridis Hall
+            StudySpace(building: "Lazaridis Hall", name: "Lazaridis Hall", location: "All Floors", hours: "7:00 AM - Midnight", restrictions: "None; OneCard required from 11 p.m. – midnight", crowdStatus: "Unknown"),
+            
+            // Library
+            StudySpace(building: "Library", name: "Library Inside", location: "All Floors", hours: "Weekdays 8:30 AM - 10:00 PM; Saturdays and Sundays 11:00 AM - 5:00 PM", restrictions: "None; seventh floor is a quiet study zone", crowdStatus: "Unknown")
+        ]
+        
+        // Load saved crowd statuses from AppStorage and apply to studySpaces
+        self.studySpaces = spaces.map { space in
+            var mutableSpace = space
+            let key = Self.storageKey(for: space)
+            if let savedStatus = UserDefaults.standard.string(forKey: key) {
+                mutableSpace.crowdStatus = savedStatus
             }
-        } else {
-            // Create new chat
-            let newChat = Chat(
-                participants: [currentUser, user],
-                messages: message.map { [$0] } ?? [],
-                isGroup: false,
-                groupName: nil
-            )
-            chats.append(newChat)
+            return mutableSpace
         }
+    }
+    
+    func fetchAllSpaces() {
+        // This method is used to simulate refresh.
+        for index in studySpaces.indices {
+            let key = Self.storageKey(for: studySpaces[index])
+            if let savedStatus = UserDefaults.standard.string(forKey: key) {
+                studySpaces[index].crowdStatus = savedStatus
+            }
+        }
+    }
+
+    func updateCrowdStatus(for space: StudySpace, to newStatus: String) {
+        if let index = studySpaces.firstIndex(where: { $0.id == space.id }) {
+            studySpaces[index].crowdStatus = newStatus
+            let key = Self.storageKey(for: studySpaces[index])
+            UserDefaults.standard.set(newStatus, forKey: key)
+            fetchAllSpaces()
+        }
+    }
+    
+    private static func storageKey(for space: StudySpace) -> String {
+        "crowdStatus_\(space.id)"
+    }
+}
+
+class EntertainmentStore: ObservableObject {
+    @Published var venues: [EntertainmentVenue] = []
+    
+    init() {
+        let venues = [
+            // Restaurants
+            EntertainmentVenue(
+                name: "Osmow's Shawarma",
+                type: .restaurant,
+                address: "210 King St N, Waterloo, ON N2J 2Y7",
+                hours: "Sunday - Thursday: 9:30 AM - 4:00 AM, Friday - Saturday: 9:30 AM - 5:00 AM",
+                description: "Fresh shawarma and Mediterranean cuisine",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4735, longitude: -80.5270)
+            ),
+            EntertainmentVenue(
+                name: "Church's Texas Chicken",
+                type: .restaurant,
+                address: "247 King St N Unit 4, Waterloo, ON N2J 2Y8",
+                hours: "Sunday - Wednesday: 10:00 AM - 3:00 AM, Thursday - Saturday: 10:00 AM - 4:00 AM",
+                description: "Southern-style fried chicken and sides",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4732, longitude: -80.5268)
+            ),
+            EntertainmentVenue(
+                name: "Juicy Birds Nashville Hot Chicken",
+                type: .restaurant,
+                address: "220 King St N Unit F, Waterloo, ON N2J 2Y7",
+                hours: "Sunday: 12:00 PM - 3:00 AM, Monday - Wednesday: 12:00 PM - 1:00 AM, Thursday - Saturday: 12:00 PM - 3:00 AM",
+                description: "Spicy Nashville-style hot chicken",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4734, longitude: -80.5269)
+            ),
+            EntertainmentVenue(
+                name: "Burger Factory Waterloo",
+                type: .restaurant,
+                address: "253 King St N, Waterloo, ON N2J 2Y8",
+                hours: "Sunday - Thursday: 12:00 PM - 3:00 AM, Friday - Saturday: 12:00 PM - 4:00 AM",
+                description: "Gourmet burgers and comfort food",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4731, longitude: -80.5267)
+            ),
+            EntertainmentVenue(
+                name: "Gyubee Japanese Grill",
+                type: .restaurant,
+                address: "253 King St N, Waterloo, ON N2J 2Y8",
+                hours: "Sunday - Saturday: 12:00 PM - 10:30 PM",
+                description: "Japanese BBQ and grill restaurant",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4731, longitude: -80.5267)
+            ),
+            EntertainmentVenue(
+                name: "Shawarma - The Chef Signature Halal Food",
+                type: .restaurant,
+                address: "255 King St N Unit 10, Waterloo, ON N2J 4V2",
+                hours: "Sunday - Wednesday: 11:00 AM - 1:00 AM, Thursday: 11:00 AM - 2:00 AM, Friday - Saturday: 11:00 AM - 3:30 AM",
+                description: "Halal shawarma and Middle Eastern cuisine",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4730, longitude: -80.5266)
+            ),
+            EntertainmentVenue(
+                name: "Lazeez Shawarma",
+                type: .restaurant,
+                address: "255 King St N #14, Waterloo, ON N2J 4V2",
+                hours: "Sunday: 11:00 AM - 2:00 AM, Monday - Thursday: 11:00 AM - 3:00 AM, Friday - Saturday: 11:00 AM - 4:00 AM",
+                description: "Fresh shawarma and Mediterranean dishes",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4730, longitude: -80.5266)
+            ),
+            
+            // Bars
+            EntertainmentVenue(
+                name: "Ethel's Lounge",
+                type: .bar,
+                address: "114 King St N, Waterloo, ON N2J 2X6",
+                hours: "Sunday - Monday: 11:00 AM - 12:00 AM, Tuesday - Thursday: 11:00 AM - 1:00 AM, Friday - Saturday: 11:00 AM - 2:00 AM",
+                description: "Cozy lounge with craft cocktails and live music",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4740, longitude: -80.5275)
+            ),
+            EntertainmentVenue(
+                name: "The Pub On King",
+                type: .bar,
+                address: "77 King St N, Waterloo, ON N2J 2X3",
+                hours: "Sunday: 4:00 PM - 11:00 PM, Monday: 6:00 PM - 11:00 PM, Tuesday - Wednesday: 4:00 PM - 11:00 PM, Thursday - Saturday: 4:00 PM - 2:00 AM",
+                description: "Traditional pub with sports viewing and pub fare",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4742, longitude: -80.5277)
+            ),
+            
+            // Clubs
+            EntertainmentVenue(
+                name: "Pasha Shisha",
+                type: .club,
+                address: "253 King St N Unit FC6, Waterloo, ON N2J 2Y8",
+                hours: "Sunday - Thursday: 2:00 PM - 1:00 AM, Friday - Saturday: 2:00 PM - 3:00 AM",
+                description: "Shisha lounge with music and entertainment",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4731, longitude: -80.5267)
+            ),
+            EntertainmentVenue(
+                name: "Phil's Grandson's Place",
+                type: .club,
+                address: "220 King St N, Waterloo, ON N2J 4Z4",
+                hours: "Sunday: 10:00 PM - 2:00 AM, Monday - Thursday: Closed, Friday - Saturday: 10:00 PM - 2:00 AM",
+                description: "Nightclub with DJs and dancing",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4734, longitude: -80.5269)
+            ),
+            EntertainmentVenue(
+                name: "The Drink Uptown",
+                type: .club,
+                address: "56 King St N, Waterloo, ON N2J 2X1",
+                hours: "Sunday - Wednesday: Closed, Thursday: 10:00 PM - 2:00 AM, Friday - Saturday: 9:30 PM - 2:00 AM",
+                description: "Uptown nightclub with live entertainment",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4745, longitude: -80.5280)
+            ),
+            EntertainmentVenue(
+                name: "RARE NIGHTCLUB & EVENTS CENTRE",
+                type: .club,
+                address: "24 King St N, Waterloo, ON N2J 2W7",
+                hours: "Sunday - Thursday: Closed, Friday - Saturday: 10:00 PM - 2:30 AM",
+                description: "Premier nightclub and events venue",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4748, longitude: -80.5283)
+            )
+        ]
+        
+        self.venues = venues
+    }
+    
+    func fetchAllVenues() {
+        // No need to reload anything since we don't have crowd status
     }
 }
 
@@ -165,1284 +384,1992 @@ class MessageStore: ObservableObject {
 @main
 struct LaurierConnectApp: App {
     @StateObject private var userSettings = UserSettings()
-    @StateObject private var feedViewModel = FeedViewModel()
-    @StateObject private var messageStore = MessageStore()
+    @StateObject private var studySpaceStore = StudySpaceStore()
+    @StateObject private var entertainmentStore = EntertainmentStore()
+    
+    init() {
+        // Initialize any other necessary setup
+    }
     
     var body: some Scene {
         WindowGroup {
             ContentView()
                 .environmentObject(userSettings)
-                .environmentObject(feedViewModel)
-                .environmentObject(messageStore)
+                .environmentObject(studySpaceStore)
+                .environmentObject(entertainmentStore)
         }
     }
 }
 
 // MARK: - Views
 struct ContentView: View {
-    @EnvironmentObject var userSettings: UserSettings
+    @State private var started = false
+    @State private var selectedUniversity: University? = nil
     
     var body: some View {
-        Group {
-            if !userSettings.isLoggedIn {
-                WelcomeView()
-            } else {
-                MainTabView()
-            }
+        if !started {
+            WelcomeScreen(started: $started)
+        } else if selectedUniversity == nil {
+            UniversitySelectionView(selectedUniversity: $selectedUniversity)
+        } else {
+            MainTabView(selectedUniversity: $selectedUniversity)
         }
     }
 }
 
-struct WelcomeView: View {
-    @State private var email = ""
-    @State private var showingLogin = false
-    @State private var showingSignUp = false
-    @State private var showingAlert = false
-    @State private var alertMessage = ""
-    
+struct WelcomeScreen: View {
+    @Binding var started: Bool
+    @State private var isPressed = false
     var body: some View {
-        NavigationView {
-            ZStack {
-                // Background gradient
-                LinearGradient(
-                    gradient: Gradient(colors: [Color.purple, Color.blue]),
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
+        ZStack {
+            Color(red: 0.09, green: 0.18, blue: 0.36) // Nice blue background
                 .ignoresSafeArea()
-                
-                // Content
-                VStack(spacing: 30) {
-                    // Logo
-                    Image(systemName: "bird.fill")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 100)
-                        .foregroundColor(.white)
-                        .background(
-                            Circle()
-                                .fill(Color.white.opacity(0.2))
-                                .frame(width: 160, height: 160)
-                        )
-                        .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 10)
-                    
-                    Text("Laurier Connect")
-                        .font(.largeTitle)
-                        .fontWeight(.bold)
-                        .foregroundColor(.white)
-                    
-                    // Email Input
-                    TextField("Enter your @mylaurier.ca email", text: $email)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                        .padding(.horizontal, 32)
-                        .autocapitalization(.none)
-                        .keyboardType(.emailAddress)
-                    
-                    // Action Buttons
-                    VStack(spacing: 15) {
-                        Button(action: { validateAndShowLogin() }) {
-                            Text("Login")
-                                .fontWeight(.semibold)
-                                .foregroundColor(.purple)
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.white)
-                                .cornerRadius(10)
-                        }
-                        
-                        Button(action: { validateAndShowSignUp() }) {
-                            Text("Sign Up")
-                                .fontWeight(.semibold)
-                                .foregroundColor(.white)
-                                .frame(maxWidth: .infinity)
-                                .padding()
-                                .background(Color.white.opacity(0.2))
-                                .cornerRadius(10)
-                        }
-                    }
+            VStack(spacing: 24) {
+                Image(systemName: "graduationcap.fill")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 120, height: 120)
+                    .foregroundColor(.white)
+                    .background(
+                        Circle()
+                            .fill(Color.white.opacity(0.2))
+                            .frame(width: 180, height: 180)
+                    )
+                    .shadow(color: .black.opacity(0.1), radius: 10, x: 0, y: 10)
+                Text("Welcome to UniConnect")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+                    .foregroundColor(.white)
+                Text("Your campus, your connections, one app.")
+                    .font(.title3)
+                    .foregroundColor(.white.opacity(0.85))
+                    .multilineTextAlignment(.center)
                     .padding(.horizontal, 32)
-                    
-                    Spacer()
+                Button(action: {
+                    withAnimation(.spring(response: 0.3, dampingFraction: 0.6)) {
+                        isPressed = true
+                    }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                        isPressed = false
+                        started = true
+                    }
+                }) {
+                    Text("Let's Get Started")
+                        .fontWeight(.semibold)
+                        .foregroundColor(.white)
+                        .frame(maxWidth: .infinity)
+                        .padding()
+                        .background(Color.blue)
+                        .cornerRadius(10)
+                        .padding(.horizontal, 60)
                 }
-                .padding(.top, 100)
+                .scaleEffect(isPressed ? 0.96 : 1.0)
             }
-            .sheet(isPresented: $showingLogin) {
-                LoginView(email: email)
-            }
-            .sheet(isPresented: $showingSignUp) {
-                SignUpView(email: email)
-            }
-            .alert("Invalid Email", isPresented: $showingAlert) {
-                Button("OK", role: .cancel) { }
-            } message: {
-                Text(alertMessage)
-            }
-        }
-    }
-    
-    private func validateEmail() -> Bool {
-        if email.isEmpty {
-            alertMessage = "Please enter your email address"
-            return false
-        }
-        if !email.hasSuffix("@mylaurier.ca") {
-            alertMessage = "Please use your @mylaurier.ca email address"
-            return false
-        }
-        return true
-    }
-    
-    private func validateAndShowLogin() {
-        if validateEmail() {
-            showingLogin = true
-        } else {
-            showingAlert = true
-        }
-    }
-    
-    private func validateAndShowSignUp() {
-        if validateEmail() {
-            showingSignUp = true
-        } else {
-            showingAlert = true
+            .padding(.top, 100)
         }
     }
 }
 
-struct LoginView: View {
-    @Environment(\.dismiss) var dismiss
-    @EnvironmentObject var userSettings: UserSettings
-    let email: String
-    @State private var password = ""
-    
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                TextField("Email", text: .constant(email))
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .disabled(true)
-                
-                SecureField("Password", text: $password)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                Button("Login") {
-                    login()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(password.isEmpty)
+// Adaptive sheet/fullScreen extension
+extension View {
+    @ViewBuilder
+    func adaptiveSheet<Content: View>(isPresented: Binding<Bool>, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Content) -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            self.sheet(isPresented: isPresented, onDismiss: onDismiss) {
+                content()
+                    .frame(minWidth: 400, idealWidth: 500, maxWidth: 600,
+                           minHeight: 500, idealHeight: 600, maxHeight: 700)
+                    .presentationDetents([.medium, .large])
+                    .presentationDragIndicator(.visible)
             }
-            .padding()
-            .navigationTitle("Login")
-            .navigationBarItems(trailing: Button("Cancel") { dismiss() })
+        } else {
+            self.fullScreenCover(isPresented: isPresented, onDismiss: onDismiss, content: content)
         }
     }
     
-    private func login() {
-        let user = User(
-            id: UUID().uuidString,
-            fullName: "Test User",
-            email: email,
-            major: "Undeclared"
-        )
-        userSettings.login(user: user)
-        dismiss()
-    }
-}
-
-struct SignUpView: View {
-    @Environment(\.dismiss) var dismiss
-    @EnvironmentObject var userSettings: UserSettings
-    let email: String
-    @State private var fullName = ""
-    @State private var password = ""
-    @State private var confirmPassword = ""
-    @State private var major = ""
-    
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                TextField("Email", text: .constant(email))
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                    .disabled(true)
-                
-                TextField("Full Name", text: $fullName)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                TextField("Major", text: $major)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                SecureField("Password", text: $password)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                SecureField("Confirm Password", text: $confirmPassword)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                Button("Sign Up") {
-                    signUp()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(fullName.isEmpty || password.isEmpty || confirmPassword.isEmpty || major.isEmpty)
-            }
-            .padding()
-            .navigationTitle("Sign Up")
-            .navigationBarItems(trailing: Button("Cancel") { dismiss() })
+    @ViewBuilder
+    func adaptForiPad() -> some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            self
+                .frame(width: 500, height: 600)
+                .background(Color(.systemBackground))
+                .cornerRadius(20)
+                .shadow(radius: 10)
+        } else {
+            self
         }
-    }
-    
-    private func signUp() {
-        let user = User(
-            id: UUID().uuidString,
-            fullName: fullName,
-            email: email,
-            major: major
-        )
-        userSettings.login(user: user)
-        dismiss()
     }
 }
 
 struct MainTabView: View {
+    @Binding var selectedUniversity: University?
+    @State private var showSettings = false
     var body: some View {
-        TabView {
-            FeedView()
-                .tabItem {
-                    Label("Feed", systemImage: "house.fill")
+        let accent = selectedUniversity?.themeColor ?? Color.blue
+        Group {
+            if UIDevice.current.userInterfaceIdiom == .pad {
+                NavigationSplitView {
+                    SidebarView(selectedUniversity: selectedUniversity ?? .laurier, showSettings: $showSettings)
+                } detail: {
+                    CampusNavigationView(selectedUniversity: selectedUniversity ?? .laurier)
+                        .navigationTitle("Campus Map")
                 }
-            
-            ConnectView()
-                .tabItem {
-                    Label("Connect", systemImage: "person.2.fill")
+                .sheet(isPresented: $showSettings) {
+                    SettingsView(onSwitchUniversity: {
+                        selectedUniversity = nil
+                        showSettings = false
+                    })
                 }
-            
-            EventsView()
-                .tabItem {
-                    Label("Events", systemImage: "calendar")
-                }
-            
-            MessagesView()
-                .tabItem {
-                    Label("Messages", systemImage: "message.fill")
-                }
-            
-            ProfileView()
-                .tabItem {
-                    Label("Profile", systemImage: "person.fill")
-                }
-        }
-    }
-}
-
-struct FeedView: View {
-    @EnvironmentObject var feedViewModel: FeedViewModel
-    @EnvironmentObject var userSettings: UserSettings
-    @State private var newPostContent = ""
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                // New post input
-                HStack {
-                    TextField("What's on your mind?", text: $newPostContent)
-                        .textFieldStyle(RoundedBorderTextFieldStyle())
-                    
-                    Button("Post") {
-                        if let user = userSettings.currentUser {
-                            feedViewModel.addPost(content: newPostContent, author: user)
-                            newPostContent = ""
-                        }
-                    }
-                    .disabled(newPostContent.isEmpty)
-                }
-                .padding()
-                
-                // Posts list
-                List(feedViewModel.posts) { post in
-                    PostCard(post: post)
-                }
-            }
-            .navigationTitle("Feed")
-        }
-    }
-}
-
-struct PostCard: View {
-    let post: Post
-    @EnvironmentObject var feedViewModel: FeedViewModel
-    @EnvironmentObject var userSettings: UserSettings
-    @State private var newComment = ""
-    
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            // Author info
-            Text(post.author.fullName)
-                .font(.headline)
-            
-            // Content
-            Text(post.content)
-                .padding(.vertical, 4)
-            
-            // Comments
-            ForEach(post.comments) { comment in
-                HStack {
-                    Text(comment.author.fullName)
-                        .fontWeight(.medium)
-                    Text(comment.content)
-                }
-                .font(.subheadline)
-                .padding(.leading)
-            }
-            
-            // Add comment
-            HStack {
-                TextField("Add comment", text: $newComment)
-                    .textFieldStyle(RoundedBorderTextFieldStyle())
-                
-                Button("Send") {
-                    if let user = userSettings.currentUser {
-                        feedViewModel.addComment(to: post, content: newComment, author: user)
-                        newComment = ""
-                    }
-                }
-                .disabled(newComment.isEmpty)
-            }
-        }
-        .padding()
-    }
-}
-
-struct ProfileView: View {
-    @EnvironmentObject var userSettings: UserSettings
-    @State private var showingImagePicker = false
-    @State private var profileImage: UIImage?
-    
-    var body: some View {
-        NavigationView {
-            VStack(spacing: 20) {
-                // Profile Picture
-                Button(action: { showingImagePicker = true }) {
-                    if let imageData = userSettings.currentUser?.profileImage,
-                       let uiImage = UIImage(data: imageData) {
-                        Image(uiImage: uiImage)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 120, height: 120)
-                            .clipShape(Circle())
-                    } else {
-                        Circle()
-                            .fill(Color.purple.opacity(0.2))
-                            .frame(width: 120, height: 120)
-                            .overlay(
-                                Image(systemName: "camera.fill")
-                                    .foregroundColor(.purple)
-                            )
-                    }
-                }
-                .sheet(isPresented: $showingImagePicker) {
-                    ImagePicker(image: $profileImage)
-                }
-                .onChange(of: profileImage) { newImage in
-                    if let image = newImage,
-                       let imageData = image.jpegData(compressionQuality: 0.8) {
-                        userSettings.updateProfileImage(imageData)
-                    }
-                }
-                
-                Text(userSettings.currentUser?.fullName ?? "")
-                    .font(.title2)
-                
-                Text(userSettings.currentUser?.email ?? "")
-                    .foregroundColor(.gray)
-                
-                Button("Logout") {
-                    userSettings.logout()
-                }
-                .padding()
-                
-                Spacer()
-            }
-            .padding()
-            .navigationTitle("Profile")
-        }
-    }
-}
-
-struct ConnectView: View {
-    @State private var searchText = ""
-    @State private var selectedFilter = "Name"
-    let filters = ["Name", "Laurier ID", "Major"]
-    
-    // Mock student data - replace with real data later
-    let students = [
-        User(id: "200578934", fullName: "John Smith", email: "smit2090@mylaurier.ca", major: "Computer Science"),
-        User(id: "200512345", fullName: "Emma Wilson", email: "wils1234@mylaurier.ca", major: "Business"),
-        User(id: "200598765", fullName: "Michael Brown", email: "brow5678@mylaurier.ca", major: "Psychology")
-    ]
-    
-    var filteredStudents: [User] {
-        if searchText.isEmpty {
-            return students
-        }
-        
-        switch selectedFilter {
-        case "Name":
-            return students.filter { $0.fullName.lowercased().contains(searchText.lowercased()) }
-        case "Laurier ID":
-            return students.filter { $0.id.contains(searchText) }
-        case "Major":
-            return students.filter { $0.major.lowercased().contains(searchText.lowercased()) }
-        default:
-            return students
-        }
-    }
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                // Search and Filter Section
-                VStack(spacing: 10) {
-                    // Filter Picker
-                    Picker("Search by", selection: $selectedFilter) {
-                        ForEach(filters, id: \.self) { filter in
-                            Text(filter).tag(filter)
-                        }
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .padding(.horizontal)
-                    
-                    // Search Bar
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.gray)
-                        TextField("Search \(selectedFilter.lowercased())...", text: $searchText)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                    }
-                    .padding(.horizontal)
-                }
-                .padding(.vertical)
-                
-                // Results List
-                if filteredStudents.isEmpty {
-                    VStack(spacing: 20) {
-                        Image(systemName: "person.3.fill")
-                            .font(.system(size: 50))
-                            .foregroundColor(.gray)
-                        Text("No students found")
-                            .font(.headline)
-                        Text("Try adjusting your search")
-                            .font(.subheadline)
-                            .foregroundColor(.gray)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(filteredStudents) { student in
-                        StudentCard(student: student)
-                    }
-                }
-            }
-            .navigationTitle("Connect")
-        }
-    }
-}
-
-struct StudentCard: View {
-    let student: User
-    @State private var isConnected = false
-    @State private var showingChat = false
-    @State private var showingAlert = false
-    @EnvironmentObject var userSettings: UserSettings
-    @EnvironmentObject var messageStore: MessageStore
-    @StateObject private var connectionManager = ConnectionManager()
-    
-    var body: some View {
-        HStack(spacing: 15) {
-            // Profile Picture
-            if let imageData = student.profileImage,
-               let uiImage = UIImage(data: imageData) {
-                Image(uiImage: uiImage)
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 50, height: 50)
-                    .clipShape(Circle())
             } else {
-                Circle()
-                    .fill(Color.purple.opacity(0.2))
-                    .frame(width: 50, height: 50)
-                    .overlay(
-                        Text(student.fullName.prefix(1))
-                            .font(.title2)
-                            .foregroundColor(.purple)
-                    )
-            }
-            
-            // Student Info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(student.fullName)
-                    .font(.headline)
-                Text("ID: \(student.id)")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                Text(student.major)
-                    .font(.subheadline)
-                    .foregroundColor(.purple)
-            }
-            
-            Spacer()
-            
-            // Action Buttons
-            HStack(spacing: 10) {
-                // Message Button
-                Button(action: {
-                    if connectionManager.isConnected(with: student.id) {
-                        showingChat = true
+                TabView {
+                    if selectedUniversity == .guelph {
+                        CampusNavigationView(selectedUniversity: .guelph)
+                            .tabItem {
+                                Label("Map", systemImage: "map.fill")
+                            }
+                        SettingsView(onSwitchUniversity: {
+                            selectedUniversity = nil
+                        })
+                        .tabItem {
+                            Label("Settings", systemImage: "gearshape.fill")
+                        }
+                    } else if selectedUniversity == .uwaterloo {
+                        CampusNavigationView(selectedUniversity: .uwaterloo)
+                            .tabItem {
+                                Label("Map", systemImage: "map.fill")
+                            }
+                        EntertainmentView()
+                            .tabItem {
+                                Label("Entertainment", systemImage: "party.popper.fill")
+                            }
+                        SettingsView(onSwitchUniversity: {
+                            selectedUniversity = nil
+                        })
+                        .tabItem {
+                            Label("Settings", systemImage: "gearshape.fill")
+                        }
                     } else {
-                        showingAlert = true
+                        CampusNavigationView(selectedUniversity: selectedUniversity ?? .laurier)
+                            .tabItem {
+                                Label("Map", systemImage: "map.fill")
+                            }
+                        StudySpacesView()
+                            .tabItem {
+                                Label("Study", systemImage: "book.fill")
+                            }
+                        EntertainmentView()
+                            .tabItem {
+                                Label("Entertainment", systemImage: "party.popper.fill")
+                            }
+                        SettingsView(onSwitchUniversity: {
+                            selectedUniversity = nil
+                        })
+                        .tabItem {
+                            Label("Settings", systemImage: "gearshape.fill")
+                        }
                     }
-                }) {
-                    Image(systemName: "message.fill")
-                        .foregroundColor(connectionManager.isConnected(with: student.id) ? .purple : .gray)
-                        .padding(8)
-                        .background(Color.purple.opacity(0.1))
-                        .clipShape(Circle())
                 }
-                
-                // Connect Button
-                Button(action: toggleConnection) {
-                    Text(connectionManager.isConnected(with: student.id) ? "Connected" : "Connect")
-                        .font(.subheadline)
-                        .fontWeight(.medium)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
-                        .background(connectionManager.isConnected(with: student.id) ? Color.green : Color.purple)
-                        .foregroundColor(.white)
-                        .cornerRadius(8)
-                }
+                .accentColor(accent)
             }
         }
-        .padding(.vertical, 8)
-        .sheet(isPresented: $showingChat) {
-            if let currentUser = userSettings.currentUser {
-                NavigationView {
-                    ChatView(
-                        viewModel: ChatViewModel(
-                            messageStore: messageStore,
-                            otherUser: student
-                        ),
-                        otherUser: student
-                    )
+    }
+}
+
+struct SidebarView: View {
+    let selectedUniversity: University
+    @Binding var showSettings: Bool
+    var body: some View {
+        List {
+            Section(header: Text("Navigation").font(.headline)) {
+                NavigationLink {
+                    CampusNavigationView(selectedUniversity: selectedUniversity)
+                } label: {
+                    Label("Map", systemImage: "map.fill")
                 }
+                .listRowBackground(Color(.systemGray6))
+                if selectedUniversity == .laurier {
+                    NavigationLink {
+                        StudySpacesView()
+                    } label: {
+                        Label("Study Spaces", systemImage: "book.fill")
+                    }
+                    .listRowBackground(Color(.systemGray6))
+                    NavigationLink {
+                        EntertainmentView()
+                    } label: {
+                        Label("Entertainment", systemImage: "party.popper.fill")
+                    }
+                    .listRowBackground(Color(.systemGray6))
+                } else if selectedUniversity == .uwaterloo {
+                    NavigationLink {
+                        EntertainmentView()
+                    } label: {
+                        Label("Entertainment", systemImage: "party.popper.fill")
+                    }
+                    .listRowBackground(Color(.systemGray6))
+                }
+                Button(action: { showSettings = true }) {
+                    Label("Settings", systemImage: "gearshape.fill")
+                }
+                .listRowBackground(Color(.systemGray6))
             }
         }
-        .alert("Connection Required", isPresented: $showingAlert) {
-            Button("OK", role: .cancel) { }
-        } message: {
-            Text("You need to connect with this user before sending messages.")
-        }
-    }
-    
-    private func toggleConnection() {
-        if connectionManager.isConnected(with: student.id) {
-            connectionManager.disconnect(from: student.id)
-        } else {
-            connectionManager.connect(with: student.id)
-        }
-        isConnected = connectionManager.isConnected(with: student.id)
+        .listStyle(.sidebar)
+        .navigationTitle("Laurier Connect")
     }
 }
 
-// MARK: - Connection Manager
-class ConnectionManager: ObservableObject {
-    @Published var connections: Set<String> = []
-    
-    func connect(with userId: String) {
-        connections.insert(userId)
-    }
-    
-    func disconnect(from userId: String) {
-        connections.remove(userId)
-    }
-    
-    func isConnected(with userId: String) -> Bool {
-        connections.contains(userId)
-    }
-}
-
-// Add ImagePicker for profile photos
-struct ImagePicker: UIViewControllerRepresentable {
-    @Binding var image: UIImage?
-    @Environment(\.presentationMode) var presentationMode
-    
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.delegate = context.coordinator
-        return picker
-    }
-    
-    func updateUIViewController(_ uiViewController: UIImagePickerController, context: Context) {}
-    
-    func makeCoordinator() -> Coordinator {
-        Coordinator(self)
-    }
-    
-    class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let parent: ImagePicker
-        
-        init(_ parent: ImagePicker) {
-            self.parent = parent
-        }
-        
-        func imagePickerController(_ picker: UIImagePickerController, didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey : Any]) {
-            if let image = info[.originalImage] as? UIImage {
-                parent.image = image
-            }
-            parent.presentationMode.wrappedValue.dismiss()
-        }
-    }
-}
-
-// Update ChatViewModel
-class ChatViewModel: ObservableObject {
-    @Published var messages: [Message] = []
-    private let messageStore: MessageStore
-    let otherUser: User
-    
-    init(messageStore: MessageStore, otherUser: User) {
-        self.messageStore = messageStore
-        self.otherUser = otherUser
-        
-        // Load existing messages if any
-        if let existingChat = messageStore.chats.first(where: { chat in
-            chat.participants.contains(where: { $0.id == otherUser.id })
-        }) {
-            self.messages = existingChat.messages
-        }
-    }
-    
-    func sendMessage(content: String, from sender: User) {
-        let newMessage = Message(
-            senderId: sender.id,
-            content: content,
-            timestamp: Date(),
-            isGroupMessage: false,
-            groupId: nil
-        )
-        messages.append(newMessage)
-        messageStore.createOrUpdateChat(with: otherUser, currentUser: sender, message: newMessage)
-    }
-}
-
-// Update MessagesView
-struct MessagesView: View {
-    @State private var showingNewMessage = false
-    @State private var showingNewGroup = false
-    @EnvironmentObject var messageStore: MessageStore
-    @EnvironmentObject var userSettings: UserSettings
-    
+struct SettingsView: View {
+    var onSwitchUniversity: () -> Void
     var body: some View {
         NavigationView {
-            List {
-                // Private Chats Section
-                Section(header: Text("Direct Messages")) {
-                    ForEach(messageStore.chats.filter { !$0.isGroup }) { chat in
-                        let otherUser = chat.participants.first { $0.id != userSettings.currentUser?.id } ?? chat.participants[1]
-                        NavigationLink {
-                            ChatView(
-                                viewModel: ChatViewModel(
-                                    messageStore: messageStore,
-                                    otherUser: otherUser
-                                ),
-                                otherUser: otherUser
-                            )
-                        } label: {
-                            ChatRow(chat: chat)
-                        }
-                    }
-                }
-                
-                // Group Chats Section
-                Section(header: Text("Group Chats")) {
-                    ForEach(messageStore.chats.filter { $0.isGroup }) { chat in
-                        let otherUser = chat.participants.first { $0.id != userSettings.currentUser?.id } ?? chat.participants[1]
-                        NavigationLink {
-                            ChatView(
-                                viewModel: ChatViewModel(
-                                    messageStore: messageStore,
-                                    otherUser: otherUser
-                                ),
-                                otherUser: otherUser
-                            )
-                        } label: {
-                            ChatRow(chat: chat)
+            Form {
+                Section(header: Text("Account")) {
+                    Button(action: onSwitchUniversity) {
+                        HStack {
+                            Image(systemName: "arrow.2.squarepath")
+                            Text("Switch University")
                         }
                     }
                 }
             }
-            .navigationTitle("Messages")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Menu {
-                        Button(action: { showingNewMessage = true }) {
-                            Label("New Message", systemImage: "square.and.pencil")
-                        }
-                        Button(action: { showingNewGroup = true }) {
-                            Label("New Group", systemImage: "person.3")
-                        }
-                    } label: {
-                        Image(systemName: "square.and.pencil")
+            .navigationTitle("Settings")
+        }
+    }
+}
+
+// MARK: - Study Spaces View
+struct StudySpacesView: View {
+    @EnvironmentObject var studySpaceStore: StudySpaceStore
+    @State private var selectedSpace: StudySpace?
+    @State private var path: [String] = []
+    @State private var refreshTimer: Timer? = nil
+    
+    var body: some View {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            NavigationSplitView {
+                List(studySpaceStore.studySpaces, selection: $selectedSpace) { space in
+                    NavigationLink(value: space) {
+                        StudySpaceRow(space: space)
                     }
+                    .tag(space)
+                }
+                .id(studySpaceStore.studySpaces.map { $0.crowdStatus + $0.id }.joined())
+                .navigationTitle("Study Spaces")
+                .refreshable {
+                    studySpaceStore.fetchAllSpaces()
+                }
+            } detail: {
+                if let selectedSpace {
+                    if let index = studySpaceStore.studySpaces.firstIndex(where: { $0.id == selectedSpace.id }) {
+                        StudySpaceDetailView(space: $studySpaceStore.studySpaces[index])
+                            .environmentObject(studySpaceStore)
+                    } else {
+                        Text("Select a study space")
+                            .foregroundColor(.secondary)
+                    }
+                } else {
+                    Text("Select a study space")
+                        .foregroundColor(.secondary)
                 }
             }
-            .sheet(isPresented: $showingNewMessage) {
-                NewMessageView()
+            .onAppear {
+                refreshTimer?.invalidate()
+                refreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+                    studySpaceStore.fetchAllSpaces()
+                }
             }
-            .sheet(isPresented: $showingNewGroup) {
-                NewGroupView()
+            .onDisappear {
+                refreshTimer?.invalidate()
+                refreshTimer = nil
+            }
+        } else {
+            NavigationStack(path: $path) {
+                List(studySpaceStore.studySpaces) { space in
+                    NavigationLink(value: space.id) {
+                        StudySpaceRow(space: space)
+                    }
+                }
+                .id(studySpaceStore.studySpaces.map { $0.crowdStatus + $0.id }.joined())
+                .navigationTitle("Study Spaces")
+                .navigationDestination(for: String.self) { id in
+                    if let index = studySpaceStore.studySpaces.firstIndex(where: { $0.id == id }) {
+                        StudySpaceDetailView(space: $studySpaceStore.studySpaces[index])
+                            .environmentObject(studySpaceStore)
+                    } else {
+                        Text("Study space not found")
+                    }
+                }
+                .refreshable {
+                    studySpaceStore.fetchAllSpaces()
+                }
+                .onAppear {
+                    refreshTimer?.invalidate()
+                    refreshTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { _ in
+                        studySpaceStore.fetchAllSpaces()
+                    }
+                }
+                .onDisappear {
+                    refreshTimer?.invalidate()
+                    refreshTimer = nil
+                }
             }
         }
     }
 }
 
-// MARK: - Chat Row
-struct ChatRow: View {
-    let chat: Chat
-    
+struct StudySpaceRow: View {
+    let space: StudySpace
     var body: some View {
-        HStack(spacing: 12) {
-            // Chat Avatar
-            Group {
-                if chat.isGroup {
-                    Circle()
-                        .fill(Color.purple.opacity(0.2))
-                        .frame(width: 50, height: 50)
-                        .overlay(
-                            Image(systemName: "person.3.fill")
-                                .foregroundColor(.purple)
-                        )
-                } else {
-                    Circle()
-                        .fill(Color.purple.opacity(0.2))
-                        .frame(width: 50, height: 50)
-                        .overlay(
-                            Text(chat.participants[1].fullName.prefix(1))
-                                .font(.title2)
-                                .foregroundColor(.purple)
-                        )
-                }
-            }
-            
+        HStack {
             VStack(alignment: .leading, spacing: 4) {
-                Text(chat.isGroup ? (chat.groupName ?? "Group Chat") : chat.participants[1].fullName)
+                Text(space.name)
                     .font(.headline)
-                if let lastMessage = chat.messages.last {
-                    Text(lastMessage.content)
-                        .font(.subheadline)
-                        .foregroundColor(.gray)
-                        .lineLimit(1)
+                Text(space.building)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                HStack {
+                    let statusEnum = CrowdStatus(rawValue: space.crowdStatus) ?? .unknown
+                    Circle()
+                        .fill(statusEnum.color)
+                        .frame(width: 10, height: 10)
+                    Text(statusEnum.rawValue)
+                        .font(.caption)
                 }
+                .padding(.top, 2)
             }
-            
             Spacer()
-            
-            if let lastMessage = chat.messages.last {
-                Text(formatDate(lastMessage.timestamp))
-                    .font(.caption)
-                    .foregroundColor(.gray)
-            }
+            Image(systemName: "chevron.right")
+                .foregroundColor(.gray)
         }
         .padding(.vertical, 8)
     }
-    
-    private func formatDate(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .none
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
-    }
 }
 
-// MARK: - Chat View
-struct ChatView: View {
-    @StateObject var viewModel: ChatViewModel
-    let otherUser: User
-    @State private var messageText = ""
-    @EnvironmentObject var userSettings: UserSettings
-    @FocusState private var isTextFieldFocused: Bool
-    @Environment(\.dismiss) var dismiss
+struct StudySpaceDetailView: View {
+    @EnvironmentObject var studySpaceStore: StudySpaceStore
+    @Binding var space: StudySpace
+    @State private var pickerStatus: CrowdStatus? = nil
+    private var selectableStatuses: [CrowdStatus] {
+        CrowdStatus.allCases.filter { $0 != .unknown }
+    }
     
     var body: some View {
-        VStack(spacing: 0) {
-            // Messages ScrollView
-            ScrollViewReader { proxy in
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(viewModel.messages) { message in
-                            MessageBubble(
-                                message: message,
-                                currentUserId: userSettings.currentUser?.id ?? ""
-                            )
+        Form {
+            Section(header: Text("Location Info")) {
+                InfoRow(label: "Building", value: space.building)
+                InfoRow(label: "Name", value: space.name)
+                InfoRow(label: "Location", value: space.location)
+                InfoRow(label: "Hours", value: space.hours)
+                InfoRow(label: "Restrictions", value: space.restrictions)
+            }
+            Section(header: Text("Update Status")) {
+                Picker("Crowd Status", selection: Binding<CrowdStatus?>(
+                    get: {
+                        if let status = pickerStatus {
+                            return status
+                        }
+                        let current = CrowdStatus(rawValue: space.crowdStatus)
+                        if let valid = current, valid != .unknown {
+                            return valid
+                        }
+                        return nil
+                    },
+                    set: { newValue in
+                        pickerStatus = newValue
+                        if let newStatus = newValue {
+                            space.crowdStatus = newStatus.rawValue
+                            studySpaceStore.updateCrowdStatus(for: space, to: newStatus.rawValue)
+                            studySpaceStore.objectWillChange.send()
                         }
                     }
-                    .padding()
+                )) {
+                    Text("Select").tag(CrowdStatus?.none)
+                    ForEach(selectableStatuses, id: \.self) { status in
+                        Text(status.rawValue).tag(Optional(status))
+                    }
                 }
-                .onChange(of: viewModel.messages) { _ in
-                    if let lastMessage = viewModel.messages.last {
-                        withAnimation {
-                            proxy.scrollTo(lastMessage.id, anchor: .bottom)
+                .pickerStyle(SegmentedPickerStyle())
+                .padding(.vertical, 8)
+                .onChange(of: space.crowdStatus) { newValue in
+                    let current = CrowdStatus(rawValue: newValue)
+                    if let valid = current, valid != .unknown {
+                        pickerStatus = valid
+                    } else {
+                        pickerStatus = nil
+                    }
+                }
+                HStack {
+                    Spacer()
+                    VStack(spacing: 4) {
+                        Text("Current Status")
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                        let statusEnum = CrowdStatus(rawValue: studySpaceStore.studySpaces.first(where: { $0.id == space.id })?.crowdStatus ?? space.crowdStatus) ?? .unknown
+                        HStack(spacing: 6) {
+                            Circle()
+                                .fill(statusEnum.color)
+                                .frame(width: 10, height: 10)
+                            Text(statusEnum.rawValue)
+                                .font(.headline)
                         }
                     }
+                    Spacer()
                 }
+                .padding(.vertical, 8)
             }
-            
-            // Message Input Bar
-            VStack {
-                Divider()
-                HStack(spacing: 12) {
-                    // Text Input Field
-                    TextField("Type a message...", text: $messageText, axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .focused($isTextFieldFocused)
-                        .lineLimit(1...5)
-                        .padding(.vertical, 8)
-                    
-                    // Send Button
-                    Button(action: sendMessage) {
-                        Image(systemName: "paperplane.fill")
-                            .foregroundColor(messageText.isEmpty ? .gray : .purple)
-                            .font(.system(size: 20))
-                            .padding(8)
-                            .background(
-                                Circle()
-                                    .fill(messageText.isEmpty ? Color.gray.opacity(0.1) : Color.purple.opacity(0.2))
-                            )
-                    }
-                    .disabled(messageText.isEmpty)
-                }
-                .padding(.horizontal)
-                .padding(.bottom, 8)
-            }
-            .background(Color(.systemBackground))
         }
-        .navigationTitle(otherUser.fullName)
-        .navigationBarTitleDisplayMode(.inline)
-        .navigationBarItems(trailing: Button("Done") { dismiss() })
-    }
-    
-    private func sendMessage() {
-        guard let currentUser = userSettings.currentUser,
-              !messageText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        
-        viewModel.sendMessage(
-            content: messageText.trimmingCharacters(in: .whitespacesAndNewlines),
-            from: currentUser
-        )
-        messageText = ""
+        .navigationTitle(space.name)
     }
 }
 
-// MARK: - Message Bubble
-struct MessageBubble: View {
-    let message: Message
-    let currentUserId: String
-    
-    var isCurrentUser: Bool {
-        message.senderId == currentUserId
-    }
+struct InfoRow: View {
+    let label: String
+    let value: String
     
     var body: some View {
         HStack {
-            if isCurrentUser { Spacer() }
-            
-            VStack(alignment: isCurrentUser ? .trailing : .leading, spacing: 4) {
-                // Message Content
-                Text(message.content)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
-                    .background(isCurrentUser ? Color.purple : Color(.systemGray6))
-                    .foregroundColor(isCurrentUser ? .white : .primary)
-                    .cornerRadius(20)
-                
-                // Timestamp
-                Text(formatTime(message.timestamp))
-                    .font(.caption2)
-                    .foregroundColor(.gray)
-                    .padding(.horizontal, 4)
-            }
-            
-            if !isCurrentUser { Spacer() }
+            Text(label)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+            Spacer()
+            Text(value)
+                .multilineTextAlignment(.trailing)
+                .font(.body)
         }
-        .padding(.horizontal, 8)
-        .id(message.id) // For ScrollViewReader
-    }
-    
-    private func formatTime(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.timeStyle = .short
-        return formatter.string(from: date)
+        .padding(.vertical, 6)
     }
 }
 
-// MARK: - New Message View
-struct NewMessageView: View {
-    @Environment(\.dismiss) var dismiss
-    @EnvironmentObject var userSettings: UserSettings
-    @EnvironmentObject var messageStore: MessageStore
-    @State private var searchText = ""
-    @State private var selectedFilter = "Name"
-    @State private var showingChat = false
-    @State private var selectedUser: User?
-    let filters = ["Name", "Laurier ID", "Email"]
+// MARK: - Entertainment View
+struct EntertainmentView: View {
+    @EnvironmentObject var entertainmentStore: EntertainmentStore
+    @State private var selectedVenue: EntertainmentVenue?
+    @State private var path: [String] = []
+    @State private var selectedFilter: VenueType? = nil
     
-    // Replace with real user data later
-    let users = [
-        User(id: "200578934", fullName: "John Smith", email: "smit2090@mylaurier.ca", major: "Computer Science"),
-        User(id: "200512345", fullName: "Emma Wilson", email: "wils1234@mylaurier.ca", major: "Business"),
-        User(id: "200598765", fullName: "Michael Brown", email: "brow5678@mylaurier.ca", major: "Psychology")
-    ]
-    
-    var filteredUsers: [User] {
-        if searchText.isEmpty {
-            return users
+    var filteredVenues: [EntertainmentVenue] {
+        if let filter = selectedFilter {
+            return entertainmentStore.venues.filter { $0.type == filter }
         }
-        
-        switch selectedFilter {
-        case "Name":
-            return users.filter { $0.fullName.lowercased().contains(searchText.lowercased()) }
-        case "Laurier ID":
-            return users.filter { $0.id.contains(searchText) }
-        case "Email":
-            return users.filter { $0.email.lowercased().contains(searchText.lowercased()) }
-        default:
-            return users
-        }
+        return entertainmentStore.venues
     }
     
     var body: some View {
-        NavigationView {
-            VStack {
-                // Search and Filter Section
-                VStack(spacing: 10) {
-                    // Filter Picker
-                    Picker("Search by", selection: $selectedFilter) {
-                        ForEach(filters, id: \.self) { filter in
-                            Text(filter).tag(filter)
-                        }
-                    }
-                    .pickerStyle(SegmentedPickerStyle())
-                    .padding(.horizontal)
-                    
-                    // Search Bar
-                    HStack {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundColor(.gray)
-                        TextField("Search \(selectedFilter.lowercased())...", text: $searchText)
-                            .textFieldStyle(RoundedBorderTextFieldStyle())
-                    }
-                    .padding(.horizontal)
-                }
-                .padding(.vertical)
-                
-                // Results List
-                if filteredUsers.isEmpty {
-                    VStack(spacing: 20) {
-                        Image(systemName: "person.3.fill")
-                            .font(.system(size: 50))
-                            .foregroundColor(.gray)
-                        Text("No users found")
-                            .font(.headline)
-                        Text("Try adjusting your search")
-                            .font(.subheadline)
-                            .foregroundColor(.gray)
-                    }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    List(filteredUsers) { user in
-                        Button(action: { startChat(with: user) }) {
-                            UserRow(user: user)
-                        }
-                    }
-                }
-            }
-            .navigationTitle("New Message")
-            .navigationBarItems(trailing: Button("Cancel") { dismiss() })
-        }
-    }
-    
-    private func startChat(with user: User) {
-        if let currentUser = userSettings.currentUser {
-            dismiss()
-            if let windowScene = UIApplication.shared.connectedScenes.first as? UIWindowScene,
-               let window = windowScene.windows.first,
-               let tabBarController = window.rootViewController as? UITabBarController,
-               let navigationController = tabBarController.selectedViewController as? UINavigationController {
-                let chatView = ChatView(
-                    viewModel: ChatViewModel(
-                        messageStore: messageStore,
-                        otherUser: user
-                    ),
-                    otherUser: user
-                )
-                let hostingController = UIHostingController(rootView: chatView)
-                navigationController.pushViewController(hostingController, animated: true)
-            }
-        }
-    }
-}
-
-// MARK: - User Row
-struct UserRow: View {
-    let user: User
-    
-    var body: some View {
-        HStack(spacing: 12) {
-            // User Avatar
-            Circle()
-                .fill(Color.purple.opacity(0.2))
-                .frame(width: 50, height: 50)
-                .overlay(
-                    Text(user.fullName.prefix(1))
-                        .font(.title2)
-                        .foregroundColor(.purple)
-                )
-            
-            // User Info
-            VStack(alignment: .leading, spacing: 4) {
-                Text(user.fullName)
-                    .font(.headline)
-                Text("ID: \(user.id)")
-                    .font(.subheadline)
-                    .foregroundColor(.gray)
-                Text(user.email)
-                    .font(.subheadline)
-                    .foregroundColor(.purple)
-            }
-        }
-        .padding(.vertical, 4)
-    }
-}
-
-// MARK: - New Group View
-struct NewGroupView: View {
-    @Environment(\.dismiss) var dismiss
-    @State private var searchText = ""
-    @State private var selectedUsers = Set<User>()
-    @State private var groupName = ""
-    @State private var showingNamePrompt = false
-    
-    // Replace with real user data
-    let users = [User]()
-    
-    var body: some View {
-        NavigationView {
-            VStack {
-                // Selected users
-                if !selectedUsers.isEmpty {
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            NavigationSplitView {
+                VStack {
+                    // Filter buttons
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack {
-                            ForEach(Array(selectedUsers)) { user in
-                                SelectedUserBubble(user: user) {
-                                    selectedUsers.remove(user)
+                        HStack(spacing: 12) {
+                            FilterButton(title: "All", isSelected: selectedFilter == nil) {
+                                selectedFilter = nil
+                            }
+                            ForEach(VenueType.allCases, id: \.self) { type in
+                                FilterButton(title: type.rawValue, isSelected: selectedFilter == type) {
+                                    selectedFilter = type
                                 }
                             }
                         }
                         .padding(.horizontal)
                     }
                     .padding(.vertical, 8)
+                    
+                    List(filteredVenues, selection: $selectedVenue) { venue in
+                        NavigationLink(value: venue) {
+                            EntertainmentVenueRow(venue: venue)
+                        }
+                        .tag(venue)
+                    }
+                    .navigationTitle("Entertainment")
                 }
-                
-                // User list
-                List(users) { user in
-                    Button(action: { toggleUser(user) }) {
-                        HStack {
-                            Circle()
-                                .fill(Color.purple.opacity(0.2))
-                                .frame(width: 40, height: 40)
-                                .overlay(
-                                    Text(user.fullName.prefix(1))
-                                        .foregroundColor(.purple)
-                                )
-                            
-                            Text(user.fullName)
-                            
-                            Spacer()
-                            
-                            if selectedUsers.contains(user) {
-                                Image(systemName: "checkmark.circle.fill")
-                                    .foregroundColor(.purple)
+            } detail: {
+                if let selectedVenue {
+                    if let index = entertainmentStore.venues.firstIndex(where: { $0.id == selectedVenue.id }) {
+                        EntertainmentVenueDetailView(venue: entertainmentStore.venues[index])
+                            .environmentObject(entertainmentStore)
+                    } else {
+                        Text("Select a venue")
+                            .foregroundColor(.secondary)
+                    }
+                } else {
+                    Text("Select a venue")
+                        .foregroundColor(.secondary)
+                }
+            }
+        } else {
+            NavigationStack(path: $path) {
+                VStack {
+                    // Filter buttons
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: 12) {
+                            FilterButton(title: "All", isSelected: selectedFilter == nil) {
+                                selectedFilter = nil
                             }
+                            ForEach(VenueType.allCases, id: \.self) { type in
+                                FilterButton(title: type.rawValue, isSelected: selectedFilter == type) {
+                                    selectedFilter = type
+                                }
+                            }
+                        }
+                        .padding(.horizontal)
+                    }
+                    .padding(.vertical, 8)
+                    
+                    List(filteredVenues) { venue in
+                        NavigationLink(value: venue.id) {
+                            EntertainmentVenueRow(venue: venue)
+                        }
+                    }
+                    .navigationTitle("Entertainment")
+                    .navigationDestination(for: String.self) { id in
+                        if let index = entertainmentStore.venues.firstIndex(where: { $0.id == id }) {
+                            EntertainmentVenueDetailView(venue: entertainmentStore.venues[index])
+                                .environmentObject(entertainmentStore)
+                        } else {
+                            Text("Venue not found")
                         }
                     }
                 }
-                .searchable(text: $searchText)
-            }
-            .navigationTitle("New Group")
-            .navigationBarItems(
-                leading: Button("Cancel") { dismiss() },
-                trailing: Button("Create") {
-                    showingNamePrompt = true
-                }
-                .disabled(selectedUsers.count < 2)
-            )
-            .alert("Group Name", isPresented: $showingNamePrompt) {
-                TextField("Enter group name", text: $groupName)
-                Button("Cancel", role: .cancel) { }
-                Button("Create") { createGroup() }
             }
         }
-    }
-    
-    private func toggleUser(_ user: User) {
-        if selectedUsers.contains(user) {
-            selectedUsers.remove(user)
-        } else {
-            selectedUsers.insert(user)
-        }
-    }
-    
-    private func createGroup() {
-        // Implement group creation
-        dismiss()
     }
 }
 
-struct SelectedUserBubble: View {
-    let user: User
-    let onRemove: () -> Void
+struct FilterButton: View {
+    let title: String
+    let isSelected: Bool
+    let action: () -> Void
     
     var body: some View {
-        HStack {
-            Text(user.fullName)
+        Button(action: action) {
+            Text(title)
                 .font(.subheadline)
-            Button(action: onRemove) {
-                Image(systemName: "xmark.circle.fill")
-                    .foregroundColor(.gray)
-            }
+                .fontWeight(.medium)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
+                .background(isSelected ? Color.accentColor : Color(.systemGray5))
+                .foregroundColor(isSelected ? .white : .primary)
+                .cornerRadius(20)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color(.systemGray5))
-        .cornerRadius(15)
     }
 }
 
-// MARK: - Events View
-struct EventsView: View {
-    @StateObject private var eventStore = EventStore()
-    @State private var showingAddEvent = false
+struct EntertainmentVenueRow: View {
+    let venue: EntertainmentVenue
+    
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: venue.type.icon)
+                .foregroundColor(venue.type.color)
+                .font(.title2)
+                .frame(width: 30)
+            
+            VStack(alignment: .leading, spacing: 4) {
+                Text(venue.name)
+                    .font(.headline)
+                Text(venue.type.rawValue)
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+            }
+            
+            Spacer()
+            
+            VStack(alignment: .trailing, spacing: 2) {
+                Text(venue.hours)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.trailing)
+                Image(systemName: "chevron.right")
+                    .foregroundColor(.gray)
+                    .font(.caption)
+            }
+        }
+        .padding(.vertical, 8)
+    }
+}
+
+struct EntertainmentVenueDetailView: View {
+    @EnvironmentObject var entertainmentStore: EntertainmentStore
+    let venue: EntertainmentVenue
+    @State private var showingDirections = false
+    @StateObject private var locationManager = LocationManager()
+    
+    var body: some View {
+        Form {
+            Section(header: Text("Venue Info")) {
+                HStack {
+                    Image(systemName: venue.type.icon)
+                        .foregroundColor(venue.type.color)
+                        .font(.title2)
+                    VStack(alignment: .leading) {
+                        Text(venue.name)
+                            .font(.headline)
+                        Text(venue.type.rawValue)
+                            .font(.subheadline)
+                            .foregroundColor(.secondary)
+                    }
+                }
+                .padding(.vertical, 4)
+                
+                InfoRow(label: "Address", value: venue.address)
+                InfoRow(label: "Hours", value: venue.hours)
+                InfoRow(label: "Description", value: venue.description)
+                
+                if let phone = venue.phoneNumber {
+                    InfoRow(label: "Phone", value: phone)
+                }
+                
+                if let website = venue.website {
+                    InfoRow(label: "Website", value: website)
+                }
+            }
+            
+            Section {
+                Button(action: {
+                    showingDirections = true
+                }) {
+                    HStack {
+                        Image(systemName: "map.fill")
+                        Text("Get Directions")
+                    }
+                    .frame(maxWidth: .infinity)
+                    .padding()
+                    .background(Color.accentColor)
+                    .foregroundColor(.white)
+                    .cornerRadius(10)
+                }
+            }
+        }
+        .navigationTitle(venue.name)
+        .sheet(isPresented: $showingDirections) {
+            NavigationView {
+                EntertainmentDirectionsView(venue: venue)
+            }
+        }
+    }
+}
+
+struct EntertainmentDirectionsView: View {
+    let venue: EntertainmentVenue
+    @Environment(\.dismiss) var dismiss
+    @StateObject private var locationManager = LocationManager()
+    @State private var routeSteps: [RouteStep] = []
+    @State private var isLoadingDirections = false
+    @State private var errorMessage: String?
+    @State private var showingError = false
+    @State private var selectedTransportRawValue: UInt = MKDirectionsTransportType.walking.rawValue
+    
+    var selectedTransportType: MKDirectionsTransportType {
+        MKDirectionsTransportType(rawValue: selectedTransportRawValue)
+    }
+    
+    var body: some View {
+        VStack {
+            HStack {
+                Text("Directions to \(venue.name)")
+                    .font(.headline)
+                Spacer()
+                Button("Done") {
+                    dismiss()
+                }
+            }
+            .padding()
+            
+            Picker("Transport Mode", selection: $selectedTransportRawValue) {
+                Text("Walking").tag(MKDirectionsTransportType.walking.rawValue)
+                Text("Driving").tag(MKDirectionsTransportType.automobile.rawValue)
+            }
+            .pickerStyle(SegmentedPickerStyle())
+            .padding(.horizontal)
+            .onChange(of: selectedTransportRawValue) { _ in
+                fetchDirections()
+            }
+            
+            if isLoadingDirections {
+                ProgressView("Calculating route...")
+                    .progressViewStyle(CircularProgressViewStyle())
+                    .padding()
+            } else if !routeSteps.isEmpty {
+                List {
+                    ForEach(Array(routeSteps.enumerated()), id: \.element.id) { index, step in
+                        HStack(alignment: .top, spacing: 12) {
+                            Text("\(index + 1).")
+                                .foregroundColor(.accentColor)
+                                .font(.headline)
+                            
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(step.instruction)
+                                    .font(.subheadline)
+                                Text(step.distance)
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    }
+                }
+            } else {
+                Spacer()
+                Text("Tap to get directions")
+                    .foregroundColor(.secondary)
+                Spacer()
+            }
+        }
+        .alert("Navigation Error", isPresented: $showingError, presenting: errorMessage) { _ in
+            Button("OK", role: .cancel) { }
+        } message: { error in
+            Text(error)
+        }
+        .onAppear {
+            fetchDirections()
+        }
+    }
+    
+    private func fetchDirections() {
+        guard let userLocation = locationManager.location else {
+            errorMessage = "Unable to determine your location"
+            showingError = true
+            return
+        }
+        
+        isLoadingDirections = true
+        
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: userLocation.coordinate))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: venue.coordinates))
+        request.transportType = selectedTransportType
+        
+        let directions = MKDirections(request: request)
+        directions.calculate { response, error in
+            DispatchQueue.main.async {
+                isLoadingDirections = false
+                
+                if let error = error {
+                    errorMessage = error.localizedDescription
+                    showingError = true
+                    return
+                }
+                
+                guard let route = response?.routes.first else {
+                    errorMessage = "No route found"
+                    showingError = true
+                    return
+                }
+                
+                routeSteps = route.steps.map { step in
+                    RouteStep(
+                        instruction: step.instructions,
+                        distance: formatDistance(step.distance)
+                    )
+                }
+            }
+        }
+    }
+    
+    private func formatDistance(_ distance: CLLocationDistance) -> String {
+        let formatter = MKDistanceFormatter()
+        formatter.unitStyle = .abbreviated
+        return formatter.string(fromDistance: distance)
+    }
+}
+
+// MARK: - Campus Navigation View
+struct CampusNavigationView: View {
+    let selectedUniversity: University
+    @State private var searchText = ""
+    @State private var selectedBuilding: CampusBuilding?
+    @State private var showingBuildingDetail = false
+    @StateObject private var locationManager = LocationManager()
+    @State private var region: MKCoordinateRegion
+    @State private var mapType: MKMapType = .standard
+    @State private var activeRoute: RouteInfo?
+    @State private var currentStepIndex: Int = 0
+    @State private var routeSteps: [RouteStep] = []
+    @State private var userTrackingMode: MapUserTrackingMode = .none
+    @State private var isLoadingDirections = false
+    @State private var errorMessage: String?
+    @State private var showingError = false
+    @State private var isSearching = false
+    @State private var showingLegend = false
+    
+    @EnvironmentObject var studySpaceStore: StudySpaceStore
+    
+    init(selectedUniversity: University) {
+        self.selectedUniversity = selectedUniversity
+        // Set initial region based on university
+        if selectedUniversity == .laurier {
+            _region = State(initialValue: MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 43.4735, longitude: -80.5273),
+                span: MKCoordinateSpan(latitudeDelta: 0.01, longitudeDelta: 0.01)
+            ))
+        } else if selectedUniversity == .uwaterloo {
+            _region = State(initialValue: MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 43.4717, longitude: -80.5422),
+                span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+            ))
+        } else {
+            // Guelph
+            _region = State(initialValue: MKCoordinateRegion(
+                center: CLLocationCoordinate2D(latitude: 43.5315, longitude: -80.2275),
+                span: MKCoordinateSpan(latitudeDelta: 0.012, longitudeDelta: 0.012)
+            ))
+        }
+    }
+    
+    var laurierBuildings: [CampusBuilding] {
+        [
+            CampusBuilding(
+                name: "Lazaridis Hall",
+                code: "LH",
+                description: "Home to the Lazaridis School of Business & Economics and Department of Mathematics",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47511, longitude: -80.5295),
+                services: ["Business School", "Mathematics Department", "Starbucks", "Study Rooms", "Computer Labs"],
+                imageNames: ["lazaridis_hall"]
+            ),
+            CampusBuilding(
+                name: "Fred Nichols Campus Centre",
+                code: "FNCC",
+                description: "Student union building with food court and student services",
+                coordinates: CLLocationCoordinate2D(latitude: 43.473366604806664, longitude: -80.52876895007834),
+                services: ["Food Court", "Wilf's Pub", "Student Services", "Bookstore", "OneCard Office"],
+                imageNames: ["fncc"]
+            ),
+            CampusBuilding(
+                name: "Schlegel Building",
+                code: "SBE",
+                description: "Part of the School of Business & Economics",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47325, longitude: -80.53027),
+                services: ["Classrooms", "Faculty Offices", "Study Areas"],
+                imageNames: ["schlegel_building"]
+            ),
+            CampusBuilding(
+                name: "Little House Residence",
+                code: "LH",
+                description: "Traditional-style residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47332, longitude: -80.52774),
+                services: ["Student Housing", "Common Rooms", "Laundry Facilities"],
+                imageNames: ["little_house"]
+            ),
+            CampusBuilding(
+                name: "Leopold Residence",
+                code: "LP",
+                description: "Modern residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47264, longitude: -80.52822),
+                services: ["Student Housing", "Study Rooms", "Laundry Facilities"],
+                imageNames: ["leopold"]
+            ),
+            CampusBuilding(
+                name: "Bricker Residence",
+                code: "BR",
+                description: "Apartment-style residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47245, longitude: -80.52743),
+                services: ["Student Housing", "Kitchen Facilities", "Laundry Facilities"],
+                imageNames: ["bricker_residence"]
+            ),
+            CampusBuilding(
+                name: "Bouckaert Residence",
+                code: "BC",
+                description: "Traditional-style residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47288, longitude: -80.52714),
+                services: ["Student Housing", "Common Areas", "Laundry Facilities"],
+                imageNames: ["bouckaert"]
+            ),
+            CampusBuilding(
+                name: "53 Bricker Avenue",
+                code: "53B",
+                description: "Student residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47137, longitude: -80.52788),
+                services: ["Student Housing", "Study Areas", "Laundry Facilities"],
+                imageNames: ["53_bricker"]
+            ),
+            CampusBuilding(
+                name: "Willison Residence",
+                code: "WH",
+                description: "Traditional-style residence building",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47367, longitude: -80.52672),
+                services: ["Student Housing", "Common Rooms", "Laundry Facilities"],
+                imageNames: ["willison"]
+            ),
+            CampusBuilding(
+                name: "Alumni Field",
+                code: "AF",
+                description: "Outdoor athletic field with artificial turf",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47415, longitude: -80.52552),
+                services: ["Sports Field", "Outdoor Events", "Recreation Area"],
+                imageNames: ["alumni_field"]
+            ),
+            CampusBuilding(
+                name: "Athletic Complex",
+                code: "AC",
+                description: "Main athletic and recreation facility",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47522, longitude: -80.52571),
+                services: ["Gymnasium", "Fitness Center", "Pool", "Change Rooms", "Athletic Services"],
+                imageNames: ["athletic_complex"]
+            ),
+            CampusBuilding(
+                name: "Parking Lot 4",
+                code: "P4",
+                description: "Main campus parking lot",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47384, longitude: -80.52707),
+                services: ["Student Parking", "Faculty Parking", "Visitor Parking"],
+                imageNames: ["parking_lot"]
+            ),
+            CampusBuilding(
+                name: "Parking Lot 20",
+                code: "P20",
+                description: "Athletic Complex parking lot",
+                coordinates: CLLocationCoordinate2D(latitude: 43.47426, longitude: -80.52721),
+                services: ["Student Parking", "Event Parking", "Visitor Parking"],
+                imageNames: ["parking_lot"]
+            ),
+            CampusBuilding(
+                name: "Arts Building",
+                code: "AB",
+                description: "Home to arts and humanities departments",
+                coordinates: CLLocationCoordinate2D(latitude: 43.4738, longitude: -80.5292),
+                services: ["Classrooms", "Performance Spaces", "Faculty Offices"],
+                imageNames: ["arts_building"]
+            ),
+        ]
+    }
+    var uwaterlooBuildings: [CampusBuilding] {
+        [
+            CampusBuilding(name: "Science Teaching Complex (STC)", code: "STC", description: "Science Teaching Complex", coordinates: CLLocationCoordinate2D(latitude: 43.47061590633491, longitude: -80.54347039313079), services: [], imageNames: []),
+            CampusBuilding(name: "Arts Lecture Hall", code: "ALH", description: "Arts Lecture Hall", coordinates: CLLocationCoordinate2D(latitude: 43.469102704853974, longitude: -80.54172335300882), services: [], imageNames: []),
+            CampusBuilding(name: "Davis Centre Library", code: "DC Library", description: "Davis Centre Library", coordinates: CLLocationCoordinate2D(latitude: 43.47302315974513, longitude: -80.54165798713733), services: [], imageNames: []),
+            CampusBuilding(name: "Biology 1", code: "BIO1", description: "Biology 1", coordinates: CLLocationCoordinate2D(latitude: 43.471416124944184, longitude: -80.54288502636125), services: [], imageNames: []),
+            CampusBuilding(name: "Environment 1 (EV1)", code: "EV1", description: "Environment 1", coordinates: CLLocationCoordinate2D(latitude: 43.46836037963551, longitude: -80.54253824372759), services: [], imageNames: []),
+            CampusBuilding(name: "Environment 3 (EV3)", code: "EV3", description: "Environment 3", coordinates: CLLocationCoordinate2D(latitude: 43.46861943051083, longitude: -80.54358391653987), services: [], imageNames: []),
+            CampusBuilding(name: "Douglas Wright Engineering Building", code: "DWE", description: "Douglas Wright Engineering Building", coordinates: CLLocationCoordinate2D(latitude: 43.46993443197244, longitude: -80.540216694519), services: [], imageNames: []),
+            CampusBuilding(name: "Earth Sciences & Chemistry", code: "ESC", description: "Earth Sciences & Chemistry", coordinates: CLLocationCoordinate2D(latitude: 43.471537837356884, longitude: -80.5427113060897), services: [], imageNames: []),
+            CampusBuilding(name: "Conrad Grebel University College", code: "CGUC", description: "Conrad Grebel University College", coordinates: CLLocationCoordinate2D(latitude: 43.46646332004998, longitude: -80.54350139393698), services: [], imageNames: []),
+            CampusBuilding(name: "United College", code: "UC", description: "United College", coordinates: CLLocationCoordinate2D(latitude: 43.46744171382774, longitude: -80.54582439887665), services: [], imageNames: []),
+            CampusBuilding(name: "Renison Great Hall and Cafeteria", code: "Renison", description: "Renison Great Hall and Cafeteria", coordinates: CLLocationCoordinate2D(latitude: 43.46892430137622, longitude: -80.5475195020395), services: [], imageNames: []),
+            CampusBuilding(name: "J.R. Coutts Engineering Lecture Hall (RCH)", code: "RCH", description: "J.R. Coutts Engineering Lecture Hall", coordinates: CLLocationCoordinate2D(latitude: 43.47031813956925, longitude: -80.54084189545569), services: [], imageNames: []),
+            CampusBuilding(name: "J.G. Hagey Hall of the Humanities", code: "HH", description: "J.G. Hagey Hall of the Humanities", coordinates: CLLocationCoordinate2D(latitude: 43.46781725037963, longitude: -80.54157340932412), services: [], imageNames: []),
+            CampusBuilding(name: "W Store | South Campus Hall", code: "SCH", description: "W Store | South Campus Hall", coordinates: CLLocationCoordinate2D(latitude: 43.46926325395226, longitude: -80.53986295077446), services: [], imageNames: []),
+            CampusBuilding(name: "St. Jerome's University", code: "SJU", description: "St. Jerome's University", coordinates: CLLocationCoordinate2D(latitude: 43.469726189762326, longitude: -80.54652626085662), services: [], imageNames: []),
+            CampusBuilding(name: "St. Jerome's University Library", code: "SJU Library", description: "St. Jerome's University Library", coordinates: CLLocationCoordinate2D(latitude: 43.46883706072005, longitude: -80.5455252591304), services: [], imageNames: []),
+            CampusBuilding(name: "Research Advancement Centre", code: "RAC", description: "Research Advancement Centre", coordinates: CLLocationCoordinate2D(latitude: 43.47885215209238, longitude: -80.55481206130193), services: [], imageNames: []),
+            CampusBuilding(name: "East Campus 1", code: "EC1", description: "East Campus 1", coordinates: CLLocationCoordinate2D(latitude: 43.47622761611894, longitude: -80.54030893405209), services: [], imageNames: []),
+            CampusBuilding(name: "East Campus 2", code: "EC2", description: "East Campus 2", coordinates: CLLocationCoordinate2D(latitude: 43.47460737613814, longitude: -80.54117927249739), services: [], imageNames: []),
+            CampusBuilding(name: "East Campus 3", code: "EC3", description: "East Campus 3", coordinates: CLLocationCoordinate2D(latitude: 43.47566451915034, longitude: -80.5421944253079), services: [], imageNames: []),
+            CampusBuilding(name: "East Campus 4 (EC4)", code: "EC4", description: "East Campus 4", coordinates: CLLocationCoordinate2D(latitude: 43.47498538050949, longitude: -80.53952211549051), services: [], imageNames: []),
+            CampusBuilding(name: "Engineering 2", code: "E2", description: "Engineering 2", coordinates: CLLocationCoordinate2D(latitude: 43.47109492846568, longitude: -80.54041130233983), services: [], imageNames: []),
+            CampusBuilding(name: "Engineering 3", code: "E3", description: "Engineering 3", coordinates: CLLocationCoordinate2D(latitude: 43.47167908976196, longitude: -80.54081808401845), services: [], imageNames: []),
+            CampusBuilding(name: "Engineering 5", code: "E5", description: "Engineering 5", coordinates: CLLocationCoordinate2D(latitude: 43.47280948867867, longitude: -80.5401327528192), services: [], imageNames: []),
+            CampusBuilding(name: "Engineering 6", code: "E6", description: "Engineering 6", coordinates: CLLocationCoordinate2D(latitude: 43.4730411560944, longitude: -80.5386274236317), services: [], imageNames: []),
+            CampusBuilding(name: "Engineering 7", code: "E7", description: "Engineering 7", coordinates: CLLocationCoordinate2D(latitude: 43.47312961751113, longitude: -80.53909286550555), services: [], imageNames: []),
+            CampusBuilding(name: "Dana Porter Library", code: "DP Library", description: "Dana Porter Library", coordinates: CLLocationCoordinate2D(latitude: 43.46977048095052, longitude: -80.54207808827017), services: [], imageNames: []),
+            CampusBuilding(name: "University Of Waterloo Station", code: "UW Station", description: "University Of Waterloo Station", coordinates: CLLocationCoordinate2D(latitude: 43.473702981756496, longitude: -80.53973343641606), services: [], imageNames: []),
+            CampusBuilding(name: "SLC Great Hall", code: "SLC", description: "SLC Great Hall", coordinates: CLLocationCoordinate2D(latitude: 43.4715278445751, longitude: -80.54527187461463), services: [], imageNames: []),
+            CampusBuilding(name: "Waterloo Advanced Technology Laboratory", code: "WATL", description: "Waterloo Advanced Technology Laboratory", coordinates: CLLocationCoordinate2D(latitude: 43.472114187352076, longitude: -80.54266189723053), services: [], imageNames: []),
+            CampusBuilding(name: "Physical Activities Complex (PAC)", code: "PAC", description: "Physical Activities Complex", coordinates: CLLocationCoordinate2D(latitude: 43.472223623316054, longitude: -80.54590551178444), services: [], imageNames: []),
+            CampusBuilding(name: "Lyle S. Hallman Institute for Health Promotion (LHI)", code: "LHI", description: "Lyle S. Hallman Institute for Health Promotion", coordinates: CLLocationCoordinate2D(latitude: 43.47330228398104, longitude: -80.54606517738583), services: [], imageNames: []),
+            CampusBuilding(name: "Mathematics & Computer Building", code: "MC", description: "Mathematics & Computer Building", coordinates: CLLocationCoordinate2D(latitude: 43.47216318839545, longitude: -80.54397589171208), services: [], imageNames: []),
+            CampusBuilding(name: "Mathematics 3 (M3)", code: "M3", description: "Mathematics 3", coordinates: CLLocationCoordinate2D(latitude: 43.473235609217525, longitude: -80.54405156899486), services: [], imageNames: []),
+            CampusBuilding(name: "Minota Hagey Residence", code: "MHR", description: "Minota Hagey Residence", coordinates: CLLocationCoordinate2D(latitude: 43.46582950292408, longitude: -80.54252887381544), services: [], imageNames: []),
+            CampusBuilding(name: "Village 1 University of Waterloo", code: "V1", description: "Village 1 University of Waterloo", coordinates: CLLocationCoordinate2D(latitude: 43.4718174329484, longitude: -80.55005874112456), services: [], imageNames: []),
+            CampusBuilding(name: "Mackenzie King Village (MKV)", code: "MKV", description: "Mackenzie King Village", coordinates: CLLocationCoordinate2D(latitude: 43.4717907907179, longitude: -80.55212324111199), services: [], imageNames: []),
+            CampusBuilding(name: "Columbia Lake Village (CLV) Community Centre", code: "CLV CC", description: "Columbia Lake Village Community Centre", coordinates: CLLocationCoordinate2D(latitude: 43.469723902020085, longitude: -80.5622552521751), services: [], imageNames: []),
+            CampusBuilding(name: "Columbia Lake Village South", code: "CLV South", description: "Columbia Lake Village South", coordinates: CLLocationCoordinate2D(latitude: 43.47043091217595, longitude: -80.56105854252172), services: [], imageNames: []),
+            CampusBuilding(name: "Ron Eydt Village (REV)", code: "REV", description: "Ron Eydt Village", coordinates: CLLocationCoordinate2D(latitude: 43.470292852957265, longitude: -80.55379224386392), services: [], imageNames: []),
+        ]
+    }
+    var guelphBuildings: [CampusBuilding] {
+        [
+            CampusBuilding(name: "McLaughlin Library", code: "LIB", description: "McLaughlin Library", coordinates: CLLocationCoordinate2D(latitude: 43.53153374620092, longitude: -80.22747286780175), services: [], imageNames: []),
+            CampusBuilding(name: "Albert A. Thornbrough Building", code: "THRN", description: "Albert A. Thornbrough Building", coordinates: CLLocationCoordinate2D(latitude: 43.53141495263507, longitude: -80.22453847815497), services: [], imageNames: []),
+            CampusBuilding(name: "Gryphon Soccer Complex", code: "SOCCER", description: "Gryphon Soccer Complex", coordinates: CLLocationCoordinate2D(latitude: 43.534779249601414, longitude: -80.21858888871164), services: [], imageNames: []),
+            CampusBuilding(name: "Food Science Building", code: "FSB", description: "Food Science Building", coordinates: CLLocationCoordinate2D(latitude: 43.529822002587345, longitude: -80.23078745124623), services: [], imageNames: []),
+            CampusBuilding(name: "Reynolds Building", code: "REYN", description: "Reynolds Building", coordinates: CLLocationCoordinate2D(latitude: 43.530820872228546, longitude: -80.22908071108739), services: [], imageNames: []),
+            CampusBuilding(name: "Bioproducts Discovery & Development Center (BDDC)", code: "BDDC", description: "Bioproducts Discovery & Development Center", coordinates: CLLocationCoordinate2D(latitude: 43.53169124268267, longitude: -80.22331620737229), services: [], imageNames: []),
+            CampusBuilding(name: "Rozanski Hall", code: "ROZH", description: "Rozanski Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53222816325308, longitude: -80.22544553622416), services: [], imageNames: []),
+            CampusBuilding(name: "Summerlee Science Complex", code: "SSC", description: "Summerlee Science Complex", coordinates: CLLocationCoordinate2D(latitude: 43.53083894889899, longitude: -80.22832839045084), services: [], imageNames: []),
+            CampusBuilding(name: "MacDonald Hall (MAC)", code: "MAC", description: "MacDonald Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53420582206693, longitude: -80.23105941583917), services: [], imageNames: []),
+            CampusBuilding(name: "Gordon S. Lang School of Business and Economics", code: "LANG", description: "Gordon S. Lang School of Business and Economics", coordinates: CLLocationCoordinate2D(latitude: 43.534096255921604, longitude: -80.23086085249537), services: [], imageNames: []),
+            CampusBuilding(name: "OVC Smith Lane Animal Hospital", code: "OVC", description: "OVC Smith Lane Animal Hospital", coordinates: CLLocationCoordinate2D(latitude: 43.52833058769097, longitude: -80.23326829124136), services: [], imageNames: []),
+            CampusBuilding(name: "University of Guelph West Residences", code: "WEST RES", description: "University of Guelph West Residences", coordinates: CLLocationCoordinate2D(latitude: 43.5258885922663, longitude: -80.23433712749684), services: [], imageNames: []),
+            CampusBuilding(name: "Creelman Hall", code: "CREELMAN", description: "Creelman Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53392387150476, longitude: -80.22948432702654), services: [], imageNames: []),
+            CampusBuilding(name: "Johnston Hall", code: "JOHN", description: "Johnston Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53296135743841, longitude: -80.22855029786486), services: [], imageNames: []),
+            CampusBuilding(name: "Mills Hall", code: "MILLS", description: "Mills Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53328483074539, longitude: -80.23039340608092), services: [], imageNames: []),
+            CampusBuilding(name: "Lennox/Addington Hall", code: "LEN/ADD", description: "Lennox/Addington Hall", coordinates: CLLocationCoordinate2D(latitude: 43.5350961994739, longitude: -80.23155189391252), services: [], imageNames: []),
+            CampusBuilding(name: "Watson Hall", code: "WATSON", description: "Watson Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53570141493709, longitude: -80.2310182389622), services: [], imageNames: []),
+            CampusBuilding(name: "Lambton Hall", code: "LAMBTON", description: "Lambton Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53524000249936, longitude: -80.23050433130271), services: [], imageNames: []),
+            CampusBuilding(name: "Prairie Hall", code: "PRAIRIE", description: "Prairie Hall", coordinates: CLLocationCoordinate2D(latitude: 43.53051993437555, longitude: -80.22247596498399), services: [], imageNames: []),
+            CampusBuilding(name: "Maritime Hall", code: "MARITIME", description: "Maritime Hall", coordinates: CLLocationCoordinate2D(latitude: 43.5315161105367, longitude: -80.22135466679065), services: [], imageNames: []),
+            CampusBuilding(name: "East Residences", code: "EAST RES", description: "East Residences", coordinates: CLLocationCoordinate2D(latitude: 43.535287324493574, longitude: -80.2221817171731), services: [], imageNames: []),
+            CampusBuilding(name: "GO Terminal, University Center Bus Loop, Guelph", code: "GO", description: "GO Terminal, University Center Bus Loop", coordinates: CLLocationCoordinate2D(latitude: 43.52972916536786, longitude: -80.22408409448572), services: [], imageNames: []),
+            CampusBuilding(name: "Gryphon Alumni Stadium", code: "STADIUM", description: "Gryphon Alumni Stadium", coordinates: CLLocationCoordinate2D(latitude: 43.53482077800211, longitude: -80.22666969912753), services: [], imageNames: []),
+            CampusBuilding(name: "W. F. Mitchell Athletics Centre", code: "MITCHELL", description: "W. F. Mitchell Athletics Centre", coordinates: CLLocationCoordinate2D(latitude: 43.53343902285401, longitude: -80.22404450442703), services: [], imageNames: []),
+            CampusBuilding(name: "Guelph Gryphons Athletics Centre", code: "GGAC", description: "Guelph Gryphons Athletics Centre", coordinates: CLLocationCoordinate2D(latitude: 43.53360511882188, longitude: -80.2236983912161), services: [], imageNames: []),
+            CampusBuilding(name: "Varsity Field", code: "VARSITY", description: "Varsity Field", coordinates: CLLocationCoordinate2D(latitude: 43.53714013471291, longitude: -80.22388382139586), services: [], imageNames: []),
+        ]
+    }
+    var buildings: [CampusBuilding] {
+        switch selectedUniversity {
+        case .laurier: return laurierBuildings
+        case .uwaterloo: return uwaterlooBuildings
+        case .guelph: return guelphBuildings
+        }
+    }
+    
+    var body: some View {
+        let themeColor = selectedUniversity.themeColor
+        let bgColor = selectedUniversity.backgroundColor
+        if UIDevice.current.userInterfaceIdiom == .pad {
+            NavigationSplitView {
+                List(buildings, selection: $selectedBuilding) { building in
+                    NavigationLink(value: building) {
+                        HStack(spacing: 12) {
+                            Image(systemName: "building.2.fill")
+                                .foregroundColor(themeColor)
+                            VStack(alignment: .leading) {
+                                Text(building.name)
+                                    .fontWeight(selectedBuilding?.id == building.id ? .bold : .regular)
+                                    .foregroundColor(.primary)
+                                Text(building.code)
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                        }
+                        .padding(8)
+                        .background(selectedBuilding?.id == building.id ? themeColor.opacity(0.1) : Color.clear)
+                        .cornerRadius(10)
+                    }
+                    .tag(building)
+                }
+                .navigationTitle("Buildings")
+                .searchable(text: $searchText)
+                .padding(.vertical, 8)
+                .frame(maxWidth: 350)
+                .background(bgColor.ignoresSafeArea())
+            } detail: {
+                if let selectedBuilding {
+                    BuildingDetailView(building: selectedBuilding, onShowRoute: showRouteOnMap)
+                        .background(bgColor.ignoresSafeArea())
+                } else {
+                    // Main map view when no building is selected
+                    VStack(spacing: 0) {
+                        // --- Modern search bar ---
+                        HStack {
+                            HStack {
+                                Image(systemName: "magnifyingglass")
+                                    .foregroundColor(.gray)
+                                TextField("Search buildings...", text: $searchText)
+                                    .autocapitalization(.none)
+                                    .padding(.vertical, 8)
+                                if !searchText.isEmpty {
+                                    Button(action: { searchText = ""; isSearching = false }) {
+                                        Image(systemName: "xmark.circle.fill")
+                                            .foregroundColor(.gray)
+                                    }
+                                }
+                            }
+                            .padding(10)
+                            .background(.ultraThinMaterial)
+                            .cornerRadius(16)
+                            .shadow(radius: 8)
+                            .padding(.horizontal)
+                            .padding(.top, 16)
+                        }
+                        // --- Map type picker ---
+                        Picker("Map Type", selection: $mapType) {
+                            Text("Standard").tag(MKMapType.standard)
+                            Text("Satellite").tag(MKMapType.satellite)
+                            Text("Hybrid").tag(MKMapType.hybrid)
+                        }
+                        .pickerStyle(SegmentedPickerStyle())
+                        .padding(10)
+                        .background(.ultraThinMaterial)
+                        .cornerRadius(16)
+                        .shadow(radius: 8)
+                        .padding(.horizontal)
+                        .padding(.top, 8)
+                        // --- Map ---
+                        ZStack {
+                            Map(coordinateRegion: $region,
+                                interactionModes: .all,
+                                showsUserLocation: true,
+                                userTrackingMode: $userTrackingMode,
+                                annotationItems: filteredBuildings
+                            ) { building in
+                                MapAnnotation(coordinate: building.coordinates) {
+                                    BuildingMarker(building: building, selected: selectedBuilding?.id == building.id, themeColor: themeColor)
+                                        .scaleEffect(selectedBuilding?.id == building.id ? 1.2 : 1.0)
+                                        .shadow(color: selectedBuilding?.id == building.id ? themeColor.opacity(0.4) : .clear, radius: 8)
+                                        .onTapGesture {
+                                            withAnimation(.spring()) {
+                                                selectedBuilding = building
+                                            }
+                                        }
+                                }
+                            }
+                            // --- Info and location buttons ---
+                            HStack {
+                                Button(action: { showingLegend = true }) {
+                                    Label("Legend", systemImage: "info.circle")
+                                        .labelStyle(.iconOnly)
+                                        .font(.title2)
+                                        .foregroundColor(.accentColor)
+                                        .padding(10)
+                                        .background(.ultraThinMaterial)
+                                        .cornerRadius(16)
+                                        .shadow(radius: 4)
+                                }
+                                Button(action: centerOnUser) {
+                                    Label("My Location", systemImage: "location.fill")
+                                        .labelStyle(.iconOnly)
+                                        .font(.title2)
+                                        .foregroundColor(.accentColor)
+                                        .padding(10)
+                                        .background(.ultraThinMaterial)
+                                        .cornerRadius(16)
+                                        .shadow(radius: 4)
+                                }
+                            }
+                            .padding(.top, 16)
+                            .padding(.leading, 24)
+                            .frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
+                        .frame(maxWidth: 700, maxHeight: .infinity)
+                        .padding(.horizontal, 24)
+                        .background(Color(.systemBackground))
+                        // --- Step controls and directions as bottom sheet ---
+                        if !routeSteps.isEmpty {
+                            VStack {
+                                Text("\(currentStepIndex + 1) of \(routeSteps.count)")
+                                    .font(.caption)
+                                    .foregroundColor(.gray)
+                                    .padding(.top, 8)
+                                HStack {
+                                    Button(action: previousStep) {
+                                        Image(systemName: "chevron.left")
+                                            .font(.title3)
+                                            .foregroundColor(currentStepIndex > 0 ? .purple : .gray)
+                                            .padding()
+                                    }
+                                    .disabled(currentStepIndex == 0)
+                                    Spacer()
+                                    Button(action: nextStep) {
+                                        Image(systemName: "chevron.right")
+                                            .font(.title3)
+                                            .foregroundColor(currentStepIndex < routeSteps.count - 1 ? .purple : .gray)
+                                            .padding()
+                                    }
+                                    .disabled(currentStepIndex >= routeSteps.count - 1)
+                                }
+                            }
+                            .background(.ultraThinMaterial)
+                            .cornerRadius(16)
+                            .shadow(radius: 8)
+                            .padding(.horizontal, 24)
+                            .padding(.bottom, 8)
+                            .frame(maxWidth: 700)
+                        }
+                    }
+                    .background(Color(.systemBackground))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }
+            }
+            .navigationSplitViewStyle(.balanced)
+            .alert("Navigation Error", isPresented: $showingError, presenting: errorMessage) { _ in
+                Button("OK", role: .cancel) { }
+            } message: { error in
+                Text(error)
+            }
+            .onTapGesture {
+                UIApplication.shared.endEditing()
+                isSearching = false
+            }
+            .sheet(isPresented: $showingLegend) {
+                CampusLegendView()
+            }
+        } else {
+            NavigationStack {
+                VStack(spacing: 0) {
+                    // Map
+                    Map(coordinateRegion: $region,
+                        interactionModes: .all,
+                        showsUserLocation: true,
+                        userTrackingMode: $userTrackingMode,
+                        annotationItems: filteredBuildings
+                    ) { building in
+                        MapAnnotation(coordinate: building.coordinates) {
+                            BuildingMarker(building: building, selected: selectedBuilding?.id == building.id, themeColor: themeColor)
+                                .onTapGesture {
+                                    selectedBuilding = building
+                                }
+                        }
+                    }
+                    .frame(height: 250)
+                    .cornerRadius(16)
+                    .padding(.horizontal)
+                    .padding(.top)
+                    // List
+                    List(filteredBuildings) { building in
+                        NavigationLink(destination: {
+                            BuildingDetailView(building: building, onShowRoute: showRouteOnMap)
+                        }) {
+                            HStack(spacing: 12) {
+                                Image(systemName: "building.2.fill")
+                                    .foregroundColor(themeColor)
+                                VStack(alignment: .leading) {
+                                    Text(building.name)
+                                        .fontWeight(.regular)
+                                        .foregroundColor(.primary)
+                                    Text(building.code)
+                                        .font(.caption)
+                                        .foregroundColor(.secondary)
+                                }
+                            }
+                            .padding(8)
+                            .cornerRadius(10)
+                        }
+                    }
+                    .listStyle(.plain)
+                    .refreshable {
+                        studySpaceStore.fetchAllSpaces()
+                    }
+                }
+                .navigationTitle("Buildings")
+                .searchable(text: $searchText)
+                .background(bgColor.ignoresSafeArea())
+            }
+        }
+    }
+    
+    var filteredBuildings: [CampusBuilding] {
+        if searchText.isEmpty {
+            return buildings
+        }
+        return buildings.filter { building in
+            building.name.lowercased().contains(searchText.lowercased()) ||
+            building.code.lowercased().contains(searchText.lowercased()) ||
+            building.description.lowercased().contains(searchText.lowercased())
+        }
+    }
+    
+    func showRouteOnMap(to building: CampusBuilding) {
+        guard let userLocation = locationManager.location else {
+            errorMessage = "Unable to determine your location"
+            showingError = true
+            return
+        }
+        
+        let buildingLocation = CLLocation(latitude: building.coordinates.latitude,
+                                        longitude: building.coordinates.longitude)
+        let distanceToBuilding = userLocation.distance(from: buildingLocation)
+        
+        if distanceToBuilding > 5000 {
+            errorMessage = "You appear to be too far from campus. This navigation is intended for on-campus use."
+            showingError = true
+            return
+        }
+        
+        isLoadingDirections = true
+        
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: userLocation.coordinate))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: building.coordinates))
+        request.transportType = .walking
+        
+        let directions = MKDirections(request: request)
+        directions.calculate { response, error in
+            DispatchQueue.main.async {
+                isLoadingDirections = false
+                
+                if let error = error {
+                    errorMessage = "Unable to calculate route: \(error.localizedDescription)"
+                    showingError = true
+                    return
+                }
+                
+                guard let route = response?.routes.first else {
+                    errorMessage = "No walking route found. You might be too far away."
+                    showingError = true
+                    return
+                }
+                
+                if route.distance > 5000 {
+                    errorMessage = "This route is too long for walking directions. Consider using Apple Maps for driving directions."
+                    showingError = true
+                    return
+                }
+                
+                withAnimation {
+                    activeRoute = RouteInfo(route: route, destination: building)
+                    routeSteps = route.steps.map { step in
+                        RouteStep(
+                            instruction: step.instructions,
+                            distance: formatDistance(step.distance)
+                        )
+                    }
+                    
+                    guard !routeSteps.isEmpty else {
+                        errorMessage = "Unable to generate walking directions"
+                        showingError = true
+                        return
+                    }
+                    
+                    currentStepIndex = 0
+                    
+                    let padding: CLLocationDegrees = 0.002
+                    let minLat = min(userLocation.coordinate.latitude, building.coordinates.latitude) - padding
+                    let maxLat = max(userLocation.coordinate.latitude, building.coordinates.latitude) + padding
+                    let minLon = min(userLocation.coordinate.longitude, building.coordinates.longitude) - padding
+                    let maxLon = max(userLocation.coordinate.longitude, building.coordinates.longitude) + padding
+                    
+                    let center = CLLocationCoordinate2D(
+                        latitude: (minLat + maxLat) / 2,
+                        longitude: (minLon + maxLon) / 2
+                    )
+                    
+                    let span = MKCoordinateSpan(
+                        latitudeDelta: (maxLat - minLat) * 1.5,
+                        longitudeDelta: (maxLon - minLon) * 1.5
+                    )
+                    
+                    region = MKCoordinateRegion(center: center, span: span)
+                    userTrackingMode = .follow
+                }
+            }
+        }
+    }
+    
+    private func formatDistance(_ distance: CLLocationDistance) -> String {
+        let formatter = MKDistanceFormatter()
+        formatter.unitStyle = .abbreviated
+        return formatter.string(fromDistance: distance)
+    }
+    
+    private func centerOnUser() {
+        if let userLocation = locationManager.location?.coordinate {
+            withAnimation {
+                region = MKCoordinateRegion(
+                    center: userLocation,
+                    span: MKCoordinateSpan(latitudeDelta: 0.005, longitudeDelta: 0.005)
+                )
+                userTrackingMode = .follow
+            }
+        }
+    }
+    
+    private func nextStep() {
+        withAnimation {
+            currentStepIndex = min(currentStepIndex + 1, routeSteps.count - 1)
+        }
+    }
+    
+    private func previousStep() {
+        withAnimation {
+            currentStepIndex = max(currentStepIndex - 1, 0)
+        }
+    }
+}
+
+struct MapRouteOverlay: View {
+    let route: MKRoute
+    
+    var body: some View {
+        Path { path in
+            var coordinates: [CLLocationCoordinate2D] = []
+            route.polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: route.polyline.pointCount))
+            
+            guard let firstCoordinate = coordinates.first else { return }
+            
+            path.move(to: CGPoint(x: firstCoordinate.longitude, y: firstCoordinate.latitude))
+            
+            for coordinate in coordinates.dropFirst() {
+                path.addLine(to: CGPoint(x: coordinate.longitude, y: coordinate.latitude))
+            }
+        }
+        .stroke(Color.purple, lineWidth: 4)
+    }
+}
+
+struct BuildingMarker: View {
+    let building: CampusBuilding
+    let selected: Bool
+    let themeColor: Color
+    
+    var body: some View {
+        VStack(spacing: 2) {
+            Image(systemName: "mappin.circle.fill")
+                .resizable()
+                .frame(width: 34, height: 34)
+                .foregroundColor(selected ? themeColor : themeColor.opacity(0.8))
+                .background(
+                    Circle()
+                        .fill(Color.white)
+                        .frame(width: 38, height: 38)
+                        .shadow(color: selected ? themeColor.opacity(0.2) : .clear, radius: 6)
+                )
+                .scaleEffect(selected ? 1.2 : 1.0)
+                .animation(.spring(), value: selected)
+            Text(building.code)
+                .font(.caption2)
+                .fontWeight(.bold)
+                .padding(4)
+                .background(selected ? themeColor.opacity(0.15) : Color.white)
+                .cornerRadius(4)
+                .shadow(radius: selected ? 4 : 0)
+        }
+    }
+}
+
+struct BuildingDetailView: View {
+    let building: CampusBuilding
+    @Environment(\.dismiss) var dismiss
+    @StateObject private var locationManager = LocationManager()
+    @State private var routeSteps: [RouteStep] = []
+    @State private var showingDirections = false
+    @State private var errorMessage: String?
+    @State private var showingError = false
+    @State private var showingNavigationOptions = false
+    @State private var isLoadingDirections = false
+    @State private var showingTransportTypePicker = false
+    
+    // CHANGE HERE: Use rawValue UInt for selection
+    @State private var selectedTransportRawValue: UInt = MKDirectionsTransportType.walking.rawValue
+    
+    // Computed property for transport type
+    var selectedTransportType: MKDirectionsTransportType {
+        MKDirectionsTransportType(rawValue: selectedTransportRawValue)
+    }
+    
+    var onShowRoute: ((CampusBuilding) -> Void)?
     
     var body: some View {
         NavigationView {
-            List {
-                ForEach(eventStore.events) { event in
-                    EventRow(event: event)
-                }
-            }
-            .navigationTitle("Events")
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(action: { showingAddEvent = true }) {
-                        Image(systemName: "plus")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    TabView {
+                        ForEach(building.imageNames, id: \.self) { imageName in
+                            Image(imageName)
+                                .resizable()
+                                .scaledToFill()
+                        }
+                    }
+                    .frame(height: 200)
+                    .tabViewStyle(PageTabViewStyle())
+                    
+                    VStack(alignment: .leading, spacing: 16) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text(building.name)
+                                .font(.title)
+                                .fontWeight(.bold)
+                            
+                            // Show the code (abbreviation) as a badge
+                            HStack(spacing: 8) {
+                                Text(building.code)
+                                    .font(.subheadline)
+                                    .fontWeight(.semibold)
+                                    .padding(.horizontal, 10)
+                                    .padding(.vertical, 4)
+                                    .background(Color.blue.opacity(0.15))
+                                    .foregroundColor(.blue)
+                                    .cornerRadius(8)
+                                Spacer()
+                            }
+                        }
+                        
+                        Text(building.description)
+                            .font(.body)
+                        
+                        VStack(alignment: .leading, spacing: 8) {
+                            Text("Services & Facilities")
+                                .font(.headline)
+                            
+                            ForEach(building.services, id: \.self) { service in
+                                HStack {
+                                    Image(systemName: "checkmark.circle.fill")
+                                        .foregroundColor(.green)
+                                    Text(service)
+                                }
+                            }
+                        }
+                        
+                        VStack(spacing: 16) {
+                            Button(action: {
+                                showingNavigationOptions = true
+                            }) {
+                                HStack {
+                                    Image(systemName: "map.fill")
+                                    Text("Get Directions")
+                                }
+                                .frame(maxWidth: .infinity)
+                                .padding()
+                                .background(Color.purple)
+                                .foregroundColor(.white)
+                                .cornerRadius(10)
+                            }
+                            .confirmationDialog("Navigation Options",
+                                isPresented: $showingNavigationOptions,
+                                titleVisibility: .visible
+                            ) {
+                                Button("Step-by-Step Directions") {
+                                    showingTransportTypePicker = true
+                                }
+                                
+                                Button("Open in Apple Maps") {
+                                    openInMaps(coordinates: building.coordinates, name: building.name)
+                                }
+                                
+                                Button("Cancel", role: .cancel) {}
+                            } message: {
+                                Text("Choose how you want to navigate")
+                            }
+                            .sheet(isPresented: $showingTransportTypePicker) {
+                                // Pass binding to rawValue UInt
+                                TransportTypeSelectionView(selectedTransportRawValue: $selectedTransportRawValue, onDismiss: {
+                                    showingTransportTypePicker = false
+                                    // Automatically fetch directions when transport type is selected
+                                    fetchDirections()
+                                })
+                            }
+                            
+                            if isLoadingDirections {
+                                ProgressView("Calculating route...")
+                                    .progressViewStyle(CircularProgressViewStyle())
+                            }
+                            
+                            if showingDirections && !routeSteps.isEmpty {
+                                VStack(alignment: .leading, spacing: 12) {
+                                    Text("Directions")
+                                        .font(.headline)
+                                        .padding(.vertical, 8)
+                                    
+                                    Picker("Transport Mode", selection: $selectedTransportRawValue) {
+                                        Text("Walking").tag(MKDirectionsTransportType.walking.rawValue)
+                                        Text("Driving").tag(MKDirectionsTransportType.automobile.rawValue)
+                                    }
+                                    .pickerStyle(SegmentedPickerStyle())
+                                    .padding(.bottom)
+                                    .onChange(of: selectedTransportRawValue) { _ in
+                                        fetchDirections()
+                                    }
+                                    
+                                    ForEach(Array(routeSteps.enumerated()), id: \.element.id) { index, step in
+                                        HStack(alignment: .top, spacing: 12) {
+                                            Text("\(index + 1).")
+                                                .foregroundColor(.purple)
+                                                .font(.headline)
+                                            
+                                            VStack(alignment: .leading, spacing: 4) {
+                                                Text(step.instruction)
+                                                    .font(.subheadline)
+                                                Text(step.distance)
+                                                    .font(.caption)
+                                                    .foregroundColor(.gray)
+                                            }
+                                        }
+                                        .padding(.vertical, 4)
+                                    }
+                                }
+                                .padding()
+                                .background(Color(.systemGray6))
+                                .cornerRadius(10)
+                            }
+                        }
+                        .padding()
                     }
                 }
             }
-            .sheet(isPresented: $showingAddEvent) {
-                AddEventView(eventStore: eventStore)
+            .navigationTitle(building.name)
+            .navigationBarItems(trailing: Button("Done") { dismiss() })
+            .alert("Navigation Error", isPresented: $showingError, presenting: errorMessage) { _ in
+                Button("OK", role: .cancel) { }
+            } message: { error in
+                Text(error)
+            }
+            .onAppear {
+                if showingDirections {
+                    fetchDirections()
+                }
             }
         }
     }
+    
+    private func fetchDirections() {
+        guard let userLocation = locationManager.location else {
+            errorMessage = "Unable to determine your location"
+            showingError = true
+            return
+        }
+        
+        isLoadingDirections = true
+        
+        let request = MKDirections.Request()
+        request.source = MKMapItem(placemark: MKPlacemark(coordinate: userLocation.coordinate))
+        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: building.coordinates))
+        request.transportType = selectedTransportType
+        
+        let directions = MKDirections(request: request)
+        directions.calculate { response, error in
+            DispatchQueue.main.async {
+                isLoadingDirections = false
+                
+                if let error = error {
+                    errorMessage = error.localizedDescription
+                    showingError = true
+                    return
+                }
+                
+                guard let route = response?.routes.first else {
+                    errorMessage = "No route found"
+                    showingError = true
+                    return
+                }
+                
+                // If walking, check for long routes
+                if selectedTransportType == .walking && route.distance > 5000 {
+                    errorMessage = "This route is too long for walking directions. Consider using Apple Maps for driving directions."
+                    showingError = true
+                    return
+                }
+                
+                routeSteps = route.steps.map { step in
+                    RouteStep(
+                        instruction: step.instructions,
+                        distance: formatDistance(step.distance)
+                    )
+                }
+                
+                showingDirections = true
+                onShowRoute?(building)
+                // Do not dismiss here, keep sheet open to show directions and picker
+            }
+        }
+    }
+    
+    private func formatDistance(_ distance: CLLocationDistance) -> String {
+        let formatter = MKDistanceFormatter()
+        formatter.unitStyle = .abbreviated
+        return formatter.string(fromDistance: distance)
+    }
+    
+    private func openInMaps(coordinates: CLLocationCoordinate2D, name: String) {
+        let mapItem = MKMapItem(placemark: MKPlacemark(coordinate: coordinates))
+        mapItem.name = name
+        mapItem.openInMaps(launchOptions: [
+            MKLaunchOptionsDirectionsModeKey: MKLaunchOptionsDirectionsModeDriving,
+            MKLaunchOptionsShowsTrafficKey: true
+        ])
+    }
 }
 
-// MARK: - Add Event View
-struct AddEventView: View {
-    @Environment(\.dismiss) var dismiss
-    @ObservedObject var eventStore: EventStore
-    @EnvironmentObject var userSettings: UserSettings
-    
-    @State private var title = ""
-    @State private var description = ""
-    @State private var location = ""
-    @State private var startTime = Date()
-    @State private var endTime = Date().addingTimeInterval(3600) // Default 1 hour duration
+// UPDATED TransportTypeSelectionView to automatically dismiss and fetch directions when selection changes
+struct TransportTypeSelectionView: View {
+    @Binding var selectedTransportRawValue: UInt
+    var onDismiss: () -> Void
     
     var body: some View {
         NavigationView {
             Form {
-                Section(header: Text("Event Details")) {
-                    TextField("Event Title", text: $title)
-                    TextField("Description", text: $description, axis: .vertical)
-                        .lineLimit(3...6)
-                    TextField("Location", text: $location)
+                Section(header: Text("Choose Transport Mode")) {
+                    Picker("Transport Mode", selection: $selectedTransportRawValue) {
+                        Text("Walking").tag(MKDirectionsTransportType.walking.rawValue)
+                        Text("Driving").tag(MKDirectionsTransportType.automobile.rawValue)
+                    }
+                    .pickerStyle(SegmentedPickerStyle())
+                    .onChange(of: selectedTransportRawValue) { _ in
+                        // Automatically dismiss and fetch directions when transport type changes
+                        onDismiss()
+                    }
                 }
                 
-                Section(header: Text("Date & Time")) {
-                    DatePicker("Starts", selection: $startTime)
-                    DatePicker("Ends", selection: $endTime)
+                Section {
+                    Text("Select your preferred transport mode to automatically generate step-by-step directions.")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
                 }
             }
-            .navigationTitle("New Event")
-            .navigationBarItems(
-                leading: Button("Cancel") { dismiss() },
-                trailing: Button("Add") { createEvent() }
-                    .disabled(title.isEmpty || location.isEmpty || endTime <= startTime)
-            )
-        }
-    }
-    
-    private func createEvent() {
-        if let currentUser = userSettings.currentUser {
-            let newEvent = Event(
-                title: title,
-                description: description,
-                location: location,
-                startTime: startTime,
-                endTime: endTime,
-                creatorId: currentUser.id,
-                attendees: [currentUser]
-            )
-            eventStore.addEvent(newEvent)
-            dismiss()
+            .navigationTitle("Select Mode")
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") {
+                        onDismiss()
+                    }
+                }
+            }
         }
     }
 }
 
-// MARK: - Event Row
-struct EventRow: View {
-    let event: Event
+struct DirectionBanner: View {
+    let step: RouteStep
+    let isLastStep: Bool
     
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(event.title)
-                .font(.headline)
+        HStack(spacing: 16) {
+            Image(systemName: "arrow.right.circle.fill")
+                .font(.title2)
+                .foregroundColor(.purple)
             
-            if !event.description.isEmpty {
-                Text(event.description)
+            VStack(alignment: .leading, spacing: 4) {
+                Text(step.instruction)
+                    .font(.headline)
+                Text(step.distance)
                     .font(.subheadline)
                     .foregroundColor(.gray)
             }
             
-            HStack {
-                Image(systemName: "location.fill")
-                    .foregroundColor(.purple)
-                Text(event.location)
-                    .font(.subheadline)
-            }
+            Spacer()
             
-            HStack {
-                Image(systemName: "clock.fill")
-                    .foregroundColor(.purple)
-                Text(formatEventTime(start: event.startTime, end: event.endTime))
-                    .font(.subheadline)
+            if !isLastStep {
+                Image(systemName: "chevron.right")
+                    .foregroundColor(.gray)
             }
         }
-        .padding(.vertical, 4)
-    }
-    
-    private func formatEventTime(start: Date, end: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.dateStyle = .medium
-        formatter.timeStyle = .short
-        return "\(formatter.string(from: start)) - \(formatter.string(from: end))"
+        .padding()
+        .background(Color(.systemBackground))
+        .cornerRadius(12)
+        .shadow(radius: 2)
+        .padding(.horizontal)
     }
 }
 
+struct SearchResultRow: View {
+    let building: CampusBuilding
+    
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(building.name)
+                    .font(.headline)
+                Spacer()
+                Text(building.code)
+                    .font(.subheadline)
+                    .foregroundColor(.gray)
+            }
+            
+            Text(building.description)
+                .font(.subheadline)
+                .foregroundColor(.gray)
+                .lineLimit(1)
+        }
+        .padding()
+        .background(Color(.systemBackground))
+    }
+}
 
+struct CampusLegendView: View {
+    @Environment(\.dismiss) var dismiss
+    
+    let categories: [(String, [CampusBuilding])] = [
+        ("Academic Buildings", [
+            CampusBuilding(name: "Lazaridis Hall", code: "LH", description: "Business School and Mathematics", coordinates: CLLocationCoordinate2D(latitude: 43.47511, longitude: -80.5295), services: [], imageNames: []),
+            CampusBuilding(name: "Schlegel Building", code: "SBE", description: "Business School", coordinates: CLLocationCoordinate2D(latitude: 43.47325, longitude: -80.53027), services: [], imageNames: []),
+            CampusBuilding(name: "Science Building", code: "SB", description: "Science departments", coordinates: CLLocationCoordinate2D(latitude: 43.4748, longitude: -80.5285), services: [], imageNames: []),
+            CampusBuilding(name: "Library", code: "LIB", description: "Main campus library", coordinates: CLLocationCoordinate2D(latitude: 43.4742, longitude: -80.5288), services: [], imageNames: []),
+            CampusBuilding(name: "Arts Building", code: "AB", description: "Arts and humanities", coordinates: CLLocationCoordinate2D(latitude: 43.4738, longitude: -80.5292), services: [], imageNames: [])
+        ]),
+        ("Student Services", [
+            CampusBuilding(name: "Fred Nichols Campus Centre", code: "FNCC", description: "Student union building", coordinates: CLLocationCoordinate2D(latitude: 43.4731, longitude: -80.5278), services: [], imageNames: []),
+            CampusBuilding(name: "Student Wellness Centre", code: "SWC", description: "Health services", coordinates: CLLocationCoordinate2D(latitude: 43.4735, longitude: -80.5265), services: [], imageNames: [])
+        ]),
+        ("Residences", [
+            CampusBuilding(name: "Little House Residence", code: "LH", description: "Traditional residence", coordinates: CLLocationCoordinate2D(latitude: 43.47332, longitude: -80.52774), services: [], imageNames: []),
+            CampusBuilding(name: "Leopold Residence", code: "LP", description: "Modern residence", coordinates: CLLocationCoordinate2D(latitude: 43.47264, longitude: -80.52822), services: [], imageNames: []),
+            CampusBuilding(name: "Bricker Residence", code: "BR", description: "Apartment-style", coordinates: CLLocationCoordinate2D(latitude: 43.47245, longitude: -80.52743), services: [], imageNames: []),
+            CampusBuilding(name: "Bouckaert Residence", code: "BC", description: "Traditional residence", coordinates: CLLocationCoordinate2D(latitude: 43.47288, longitude: -80.52714), services: [], imageNames: []),
+            CampusBuilding(name: "Willison Residence", code: "WH", description: "Traditional residence", coordinates: CLLocationCoordinate2D(latitude: 43.47367, longitude: -80.52672), services: [], imageNames: []),
+            CampusBuilding(name: "53 Bricker Avenue", code: "53B", description: "Student residence", coordinates: CLLocationCoordinate2D(latitude: 43.47137, longitude: -80.52788), services: [], imageNames: [])
+        ]),
+        ("Athletic Facilities", [
+            CampusBuilding(name: "Athletic Complex", code: "AC", description: "Main athletic facility", coordinates: CLLocationCoordinate2D(latitude: 43.47522, longitude: -80.52571), services: [], imageNames: []),
+            CampusBuilding(name: "Alumni Field", code: "AF", description: "Outdoor field", coordinates: CLLocationCoordinate2D(latitude: 43.47415, longitude: -80.52552), services: [], imageNames: [])
+        ]),
+        ("Dining", [
+            CampusBuilding(name: "Dining Hall", code: "DH", description: "Main dining facility", coordinates: CLLocationCoordinate2D(latitude: 43.4733, longitude: -80.5270), services: [], imageNames: [])
+        ]),
+        ("Parking", [
+            CampusBuilding(name: "Parking Lot 4", code: "P4", description: "Main campus parking", coordinates: CLLocationCoordinate2D(latitude: 43.47384, longitude: -80.52707), services: [], imageNames: []),
+            CampusBuilding(name: "Parking Lot 20", code: "P20", description: "Athletic Complex parking", coordinates: CLLocationCoordinate2D(latitude: 43.47426, longitude: -80.52721), services: [], imageNames: [])
+        ])
+    ]
+    
+    var body: some View {
+        NavigationView {
+            List {
+                ForEach(categories, id: \.0) { category, buildings in
+                    Section(header: Text(category)) {
+                        ForEach(buildings) { building in
+                            VStack(alignment: .leading, spacing: 4) {
+                                HStack {
+                                    Text(building.name)
+                                        .font(.headline)
+                                    Spacer()
+                                    Text(building.code)
+                                        .font(.subheadline)
+                                        .foregroundColor(.gray)
+                                }
+                                Text(building.description)
+                                    .font(.subheadline)
+                                    .foregroundColor(.gray)
+                                    .lineLimit(2)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                    }
+                }
+            }
+            .navigationTitle("Campus Legend")
+            .navigationBarItems(trailing: Button("Done") { dismiss() })
+        }
+    }
+}
 
+// MARK: - Location Manager
+class LocationManager: NSObject, ObservableObject, CLLocationManagerDelegate {
+    private let locationManager = CLLocationManager()
+    @Published var location: CLLocation?
+    @Published var authorizationStatus: CLAuthorizationStatus?
+    @Published var locationError: Error?
+    
+    override init() {
+        super.init()
+        locationManager.delegate = self
+        locationManager.desiredAccuracy = kCLLocationAccuracyBest
+        locationManager.distanceFilter = 10
+        locationManager.requestWhenInUseAuthorization()
+    }
+    
+    func startUpdatingLocation() {
+        locationManager.startUpdatingLocation()
+    }
+    
+    func stopUpdatingLocation() {
+        locationManager.stopUpdatingLocation()
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
+        location = locations.last
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
+        locationError = error
+        print("Location error: \(error.localizedDescription)")
+    }
+    
+    func locationManager(_ manager: CLLocationManager, didChangeAuthorization status: CLAuthorizationStatus) {
+        authorizationStatus = status
+        
+        switch status {
+        case .authorizedWhenInUse, .authorizedAlways:
+            startUpdatingLocation()
+        default:
+            stopUpdatingLocation()
+        }
+    }
+}
+
+// MARK: - Keyboard Extension
+extension UIApplication {
+    func endEditing() {
+        sendAction(#selector(UIResponder.resignFirstResponder),
+                  to: nil, from: nil, for: nil)
+    }
+}
+
+struct IdentifiableUUID: Identifiable, Hashable {
+    let id: String
+}
+
+enum University: String, CaseIterable, Identifiable {
+    case laurier = "Laurier"
+    case uwaterloo = "UWaterloo"
+    case guelph = "Guelph"
+    var id: String { rawValue }
+    var displayName: String {
+        switch self {
+        case .laurier: return "Laurier"
+        case .uwaterloo: return "UWaterloo"
+        case .guelph: return "Guelph"
+        }
+    }
+    var logoName: String {
+        switch self {
+        case .laurier: return "LaurierLogo"
+        case .uwaterloo: return "UWaterlooLogo"
+        case .guelph: return "GuelphLogo"
+        }
+    }
+    var themeColor: Color {
+        switch self {
+        case .laurier: return Color.purple
+        case .uwaterloo: return Color(red: 1.0, green: 0.8, blue: 0.0) // Gold
+        case .guelph: return Color(red: 0.8, green: 0.0, blue: 0.1) // Deep red
+        }
+    }
+    var backgroundColor: Color {
+        switch self {
+        case .laurier: return Color.purple.opacity(0.18)
+        case .uwaterloo: return Color(red: 1.0, green: 0.9, blue: 0.4, opacity: 0.22) // more visible gold
+        case .guelph: return Color(red: 0.8, green: 0.0, blue: 0.1, opacity: 0.18) // more visible red
+        }
+    }
+}
+
+struct UniversitySelectionView: View {
+    @Binding var selectedUniversity: University?
+    @State private var pressedUniversity: University? = nil
+    var body: some View {
+        GeometryReader { geometry in
+            VStack(spacing: 32) {
+                Text("Select Your University")
+                    .font(.largeTitle)
+                    .fontWeight(.bold)
+                    .padding(.top, 60)
+                VStack(spacing: 20) {
+                    ForEach(University.allCases) { university in
+                        Button(action: {
+                            withAnimation(.spring(response: 0.3, dampingFraction: 0.7)) {
+                                pressedUniversity = university
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+                                pressedUniversity = nil
+                                selectedUniversity = university
+                            }
+                        }) {
+                            HStack(spacing: 20) {
+                                Image(university.logoName)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 60, height: 60)
+                                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                                    .shadow(radius: 4)
+                                Text(university.displayName)
+                                    .font(.title2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.primary)
+                                Spacer()
+                            }
+                            .padding()
+                            .frame(maxWidth: min(geometry.size.width * 0.9, 400), minHeight: 80)
+                            .background(
+                                (selectedUniversity == university || pressedUniversity == university) ? university.themeColor.opacity(0.18) : Color(.systemBackground)
+                            )
+                            .cornerRadius(18)
+                            .shadow(color: (selectedUniversity == university || pressedUniversity == university) ? university.themeColor.opacity(0.18) : .black.opacity(0.08), radius: 8, x: 0, y: 4)
+                            .overlay(
+                                RoundedRectangle(cornerRadius: 18)
+                                    .stroke((selectedUniversity == university || pressedUniversity == university) ? university.themeColor : Color.blue.opacity(0.15), lineWidth: 2)
+                            )
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                        .scaleEffect(pressedUniversity == university ? 0.96 : 1.0)
+                        .animation(.spring(response: 0.3, dampingFraction: 0.7), value: pressedUniversity)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                Spacer()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(.systemGroupedBackground).ignoresSafeArea())
+        }
+    }
+}
 
